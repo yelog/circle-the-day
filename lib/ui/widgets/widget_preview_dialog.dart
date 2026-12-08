@@ -11,6 +11,7 @@ import '../../platform/widget_photo_picker.dart';
 import '../app_theme.dart';
 import 'agenda_card.dart';
 import 'day_card.dart';
+import 'segmented_control.dart';
 import 'widget_background_choices.dart';
 
 const _compactPreviewSide = 158.0;
@@ -92,12 +93,14 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
     final background = widgetBackground ?? homeBackground;
     final canPin =
         !_agenda && hasSystemWidget && widget.repository.pinnedId != event?.id;
-    final actionLabel = canPin ? '设为主卡' : '完成';
+    final actionLabel = canPin ? '设为主卡' : '关闭';
     return PopScope(
       canPop: !_busy,
       child: Dialog(
-        backgroundColor: palette.paper,
-        insetPadding: const EdgeInsets.all(12),
+        backgroundColor: modalSurface(context),
+        insetPadding: const EdgeInsets.all(16),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 412),
           child: Column(
@@ -128,20 +131,10 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          ChoiceChip(
-                            label: const Text('主卡'),
-                            selected: !_agenda,
-                            onSelected: (_) => setState(() => _agenda = false),
-                          ),
-                          ChoiceChip(
-                            label: const Text('清单'),
-                            selected: _agenda,
-                            onSelected: (_) => setState(() => _agenda = true),
-                          ),
-                        ],
+                      SegmentedControl<bool>(
+                        value: _agenda,
+                        options: const {false: '主卡', true: '清单'},
+                        onChanged: (value) => setState(() => _agenda = value),
                       ),
                       const SizedBox(height: 12),
                       if (_agenda && windows)
@@ -258,16 +251,12 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final size in _AgendaPreviewSize.values)
-              ChoiceChip(
-                label: Text(size.label),
-                selected: _agendaSize == size,
-                onSelected: (_) => setState(() => _agendaSize = size),
-              ),
-          ],
+        SegmentedControl<_AgendaPreviewSize>(
+          value: _agendaSize,
+          options: {
+            for (final size in _AgendaPreviewSize.values) size: size.label,
+          },
+          onChanged: (size) => setState(() => _agendaSize = size),
         ),
         Text(
           small ? '最多 4 项，字号较大时会减少行数。' : '最多 ${_agendaSize.rows} 项',

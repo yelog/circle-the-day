@@ -36,6 +36,25 @@ int lunarMonthDayCount(int lunarYear, int month, {bool leap = false}) {
   return lunarMonth?.getDayCount() ?? 0;
 }
 
+DateTime lunarToSolarDate(int year, int month, int day, {bool leap = false}) {
+  final normalizedMonth = month < 1 ? 1 : (month > 12 ? 12 : month);
+  var useLeap = leap && leapMonthOf(year) == normalizedMonth;
+  var dayCount = lunarMonthDayCount(year, normalizedMonth, leap: useLeap);
+  if (dayCount <= 0 && useLeap) {
+    useLeap = false;
+    dayCount = lunarMonthDayCount(year, normalizedMonth);
+  }
+  final actualDay = day < 1
+      ? 1
+      : (dayCount > 0 && day > dayCount ? dayCount : day);
+  final solar = Lunar.fromYmd(
+    year,
+    useLeap ? -normalizedMonth : normalizedMonth,
+    actualDay,
+  ).getSolar();
+  return DateTime(solar.getYear(), solar.getMonth(), solar.getDay());
+}
+
 LunarOccurrence? nextLunarOccurrence({
   required int startYear,
   required int month,
@@ -74,6 +93,53 @@ LunarOccurrence? nextLunarOccurrence({
     }
   }
   return null;
+}
+
+LunarOccurrence? nextLunarMonthlyOccurrence({
+  required int startYear,
+  required int month,
+  required int day,
+  required bool preferLeap,
+  required DateTime today,
+}) {
+  if (month < 1 || month > 12 || day < 1) {
+    return null;
+  }
+  final current = dateOnly(today);
+  final start = lunarToSolarDate(startYear, month, day, leap: preferLeap);
+  final anchor = daySerial(start) > daySerial(current) ? start : current;
+  final anchorLunar = Lunar.fromDate(anchor);
+  var lunarMonth = LunarMonth.fromYm(
+    anchorLunar.getYear(),
+    anchorLunar.getMonth(),
+  );
+  if (lunarMonth == null) {
+    return null;
+  }
+
+  LunarOccurrence occurrenceOf(LunarMonth value) {
+    final actualDay = day > value.getDayCount() ? value.getDayCount() : day;
+    final solar = Lunar.fromYmd(
+      value.getYear(),
+      value.getMonth(),
+      actualDay,
+    ).getSolar();
+    final date = DateTime(solar.getYear(), solar.getMonth(), solar.getDay());
+    return LunarOccurrence(
+      date: date,
+      lunarYear: value.getYear(),
+      month: value.getMonth().abs(),
+      day: actualDay,
+      usedLeap: value.isLeap(),
+      yearsSinceStart: value.getYear() - startYear,
+    );
+  }
+
+  var occurrence = occurrenceOf(lunarMonth);
+  if (daySerial(occurrence.date) < daySerial(current)) {
+    occurrence = occurrenceOf(lunarMonth.next(1));
+  }
+  return occurrence;
 }
 
 class LunarOccurrence {

@@ -327,7 +327,66 @@ struct RunnerTests {
     #expect(try card(lunar, at: "2027-03-21T04:00:00Z").metric == .today)
     let past = try card(lunar, at: "2027-03-22T04:00:00Z")
     #expect(past.metric == .update)
+    #expect(past.lead == "农历纪念日")
     #expect(past.dateLabel == "打开 App 更新")
+  }
+
+  @Test func lunarMonthlyUsesDatesWithMonthlyCopy() throws {
+    let monthly = #"""
+    {"kind":"lunar","title":"农历初一","monthly":true,
+     "dates":["2026-12-06","2027-01-05","2027-02-04"]}
+    """#
+    let upcoming = try card(monthly, at: "2026-12-07T04:00:00Z")
+    #expect(upcoming.lead == "还有")
+    #expect(upcoming.detail == "农历每月")
+    #expect(upcoming.dateLabel == "2027 年 1 月 5 日")
+    #expect(upcoming.metric == .days(29))
+
+    let today = try card(monthly, at: "2027-01-05T04:00:00Z")
+    #expect(today.lead == "农历每月")
+    #expect(today.detail == "")
+    #expect(today.metric == .today)
+
+    let expired = try card(monthly, at: "2027-02-05T04:00:00Z")
+    #expect(expired.metric == .update)
+    #expect(expired.lead == "农历每月")
+  }
+
+  @Test func lunarMonthlySubtitleAvoidsYearlyWording() throws {
+    let monthly = try JSONDecoder().decode(
+      NiceDayWidgetPayload.self,
+      from: Data(
+        #"{"kind":"lunar","title":"农历初一","monthly":true,"dates":["2999-01-01"]}"#
+          .utf8
+      )
+    )
+    let monthlySelection = NiceDayWidgetEvent(id: "monthly", payload: monthly).selection
+    #expect(monthlySelection?.subtitle == "2999 年 1 月 1 日 · 农历每月")
+    #expect(monthlySelection?.subtitle.contains("每年") == false)
+    #expect(monthlySelection?.subtitle.contains("纪念") == false)
+
+    let legacy = try JSONDecoder().decode(
+      NiceDayWidgetPayload.self,
+      from: Data(
+        #"{"kind":"lunar","title":"农历生日","dates":["2999-01-02"]}"#.utf8
+      )
+    )
+    #expect(
+      NiceDayWidgetEvent(id: "legacy", payload: legacy).selection?.subtitle
+        == "2999 年 1 月 2 日 · 农历每年"
+    )
+
+    let invalidMonthly = try JSONDecoder().decode(
+      NiceDayWidgetPayload.self,
+      from: Data(
+        #"{"kind":"lunar","title":"农历生日","monthly":"yes","dates":["2999-01-03"]}"#
+          .utf8
+      )
+    )
+    #expect(
+      NiceDayWidgetEvent(id: "invalid", payload: invalidMonthly).selection?.subtitle
+        == "2999 年 1 月 3 日 · 农历每年"
+    )
   }
 
   @Test func invalidDatesRejectTheUpdate() {

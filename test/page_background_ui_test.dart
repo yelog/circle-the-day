@@ -72,7 +72,7 @@ void main() {
       await _tapVisible(tester, find.byTooltip(_homeTooltip));
       _expectPicker(tester, title: _homeTooltip, hasFollowHome: false);
 
-      await _tapVisible(tester, find.text('完成'));
+      await _tapVisible(tester, find.text('关闭'));
       expect(find.byType(Dialog), findsNothing);
       expect(tester.takeException(), isNull);
 
@@ -114,7 +114,7 @@ void main() {
     expect(reopened.detailBackground, detail);
     expect(reopened.widgetBackground, home);
 
-    await _tapVisible(tester, find.text('完成'));
+    await _tapVisible(tester, find.text('关闭'));
     await repository.setBackground(BackgroundTarget.home, nextHome);
     await tester.pumpAndSettle();
     expect(repository.homeBackground, nextHome);
@@ -132,7 +132,7 @@ void main() {
       nextHome,
     );
     _expectPicker(tester, title: _detailTooltip, hasFollowHome: true);
-    await _tapVisible(tester, find.text('完成'));
+    await _tapVisible(tester, find.text('关闭'));
 
     await _tapVisible(tester, find.byTooltip('返回'));
     expect(_backdropFor(tester, find.text('我的日子')).background, nextHome);
@@ -157,12 +157,12 @@ void main() {
     await _tapVisible(tester, find.byTooltip(_homeTooltip));
     _expectPicker(tester, title: _homeTooltip, hasFollowHome: false);
     await _tapVisible(tester, find.text(home.label));
-    await _tapVisible(tester, find.text('完成'));
+    await _tapVisible(tester, find.text('关闭'));
 
     await _tapVisible(tester, find.byTooltip(_detailTooltip));
     _expectPicker(tester, title: _detailTooltip, hasFollowHome: true);
     await _tapVisible(tester, find.text(detail.label));
-    await _tapVisible(tester, find.text('完成'));
+    await _tapVisible(tester, find.text('关闭'));
 
     expect(repository.homeBackground, home);
     expect(repository.detailBackground, detail);
@@ -377,7 +377,7 @@ void _expectPicker(
     );
   }
   expect(
-    find.descendant(of: dialog, matching: find.text('完成')),
+    find.descendant(of: dialog, matching: find.text('关闭')),
     findsOneWidget,
   );
 }

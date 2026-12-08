@@ -1,6 +1,7 @@
 package com.yelog.nice_day.widget
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +13,8 @@ class WidgetDateEngineTest {
         kind: WidgetKind,
         date: CalendarDate? = null,
         dates: List<CalendarDate> = emptyList(),
-    ) = WidgetConfig(kind, "测试日子", date, dates)
+        monthly: Boolean = false,
+    ) = WidgetConfig(kind, "测试日子", date, dates, monthly = monthly)
 
     @Test
     fun annualDefaultsToDaysLeftExcludingToday() {
@@ -169,6 +171,58 @@ class WidgetDateEngineTest {
         assertEquals("打开圈个日子", content.value)
         assertEquals("农历日期已用完", content.eyebrow)
         assertTrue(content.footerNote.contains("更新"))
+    }
+
+    @Test
+    fun lunarMonthlyUsesNextDateAndMonthlyCopy() {
+        val content =
+            buildWidgetContent(
+                config(
+                    WidgetKind.LUNAR,
+                    dates = listOf(date(2026, 12, 6), date(2027, 1, 5)),
+                    monthly = true,
+                ),
+                date(2026, 12, 7),
+            )
+
+        assertEquals("农历每月", content.kindLabel)
+        assertEquals("农历每月 · 还有", content.eyebrow)
+        assertEquals("29", content.value)
+        assertEquals("2027 年 1 月 5 日", content.footerDate)
+        assertEquals("农历每月", content.footerNote)
+        assertFalse(content.accessibleText.contains("纪念"))
+    }
+
+    @Test
+    fun lunarMonthlyExhaustionKeepsMonthlyWording() {
+        val content =
+            buildWidgetContent(
+                config(
+                    WidgetKind.LUNAR,
+                    dates = listOf(date(2026, 12, 6)),
+                    monthly = true,
+                ),
+                date(2026, 12, 7),
+            )
+
+        assertEquals("农历每月", content.kindLabel)
+        assertEquals("农历每月已用完", content.eyebrow)
+        assertFalse(content.accessibleText.contains("纪念"))
+    }
+
+    @Test
+    fun lunarMonthlyFlagDefaultsToYearlyForLegacyPayloads() {
+        val monthly =
+            WidgetConfig.parse(
+                """{"kind":"lunar","title":"初一","monthly":true,"dates":["2026-12-06"]}""",
+            )
+        val legacy =
+            WidgetConfig.parse(
+                """{"kind":"lunar","title":"生日","dates":["2026-12-06"]}""",
+            )
+
+        assertTrue(monthly.monthly)
+        assertFalse(legacy.monthly)
     }
 
     @Test

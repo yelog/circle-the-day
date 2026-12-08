@@ -68,7 +68,7 @@ void main() {
       const Color(0xFF343A32),
     );
 
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
     expect(_agendaImage(tester), image);
     await _tap(tester, find.text('大号'));
     await tester.ensureVisible(find.text('日子 6'));
@@ -87,8 +87,8 @@ void main() {
     expect(inheritedRepo.backgroundOverride(BackgroundTarget.widget), isNull);
     expect(inheritedRepo.homeBackground, home);
 
-    expect(find.text('完成').hitTestable(), findsOneWidget);
-    await tester.tap(find.text('完成'));
+    expect(find.text('关闭').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(tester.takeException(), isNull);
@@ -123,7 +123,7 @@ void main() {
       tester.widget<Text>(find.text(event.title)).style?.color,
       const Color(0xFF20241F),
     );
-    expect(find.text('完成').hitTestable(), findsOneWidget);
+    expect(find.text('关闭').hitTestable(), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('Windows 选图和换图支持取消、失败重试，等待时只提交一次', (tester) async {
@@ -239,7 +239,7 @@ void main() {
       expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
       expect(find.textContaining('这里的预览跟随主界面'), findsOneWidget);
 
-      await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+      await _tap(tester, find.text('清单'));
       expect(_agendaImage(tester), image);
       expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
     },
@@ -285,7 +285,7 @@ void main() {
     await _tap(tester, find.text(dark.label));
     expect(repository.backgroundOverride(BackgroundTarget.widget), dark);
     expect(repository.homeBackground, home);
-    await _tap(tester, find.text('完成'));
+    await _tap(tester, find.text('关闭'));
     final paperCards = tester.widgetList<PaperCard>(find.byType(PaperCard));
     expect(paperCards, isNotEmpty);
     expect(

@@ -139,7 +139,35 @@ EventOccurrence resolveEvent(
     );
   }
 
-  final target = event.date;
+  if (event.type == DayEventType.monthly && event.isLunar) {
+    final startYear = event.lunarYear;
+    final month = event.lunarMonth;
+    final day = event.lunarDay;
+    if (startYear == null || month == null || day == null) {
+      return _invalidOccurrence(current);
+    }
+    final lunar = nextLunarMonthlyOccurrence(
+      startYear: startYear,
+      month: month,
+      day: day,
+      preferLeap: event.lunarLeap,
+      today: current,
+    );
+    if (lunar == null) {
+      return _invalidOccurrence(current);
+    }
+    final delta = daysBetween(current, lunar.date);
+    return EventOccurrence(
+      targetDate: lunar.date,
+      dayDelta: delta,
+      parts: countdownParts(current, lunar.date, format: format),
+      lead: delta == 0 ? '就是' : (delta > 0 ? '还有' : '已过'),
+      note: '每月农历${lunarDayName(day)}',
+      lunarLabel: lunar.label,
+    );
+  }
+
+  final target = event.actualSolarDate;
   if (target == null) {
     return _invalidOccurrence(current);
   }
@@ -162,6 +190,14 @@ EventOccurrence resolveEvent(
     DayEventType.dueDate => '预产日期',
     _ => '目标日期',
   };
+  final lunarLabel =
+      event.isLunar && event.lunarMonth != null && event.lunarDay != null
+      ? lunarDateLabel(
+          month: event.lunarMonth!,
+          day: event.lunarDay!,
+          leap: event.lunarLeap,
+        )
+      : null;
   return EventOccurrence(
     targetDate: normalizedTarget,
     dayDelta: delta,
@@ -173,6 +209,7 @@ EventOccurrence resolveEvent(
     ),
     lead: lead,
     note: note,
+    lunarLabel: lunarLabel,
   );
 }
 
@@ -186,6 +223,7 @@ EventOccurrence _anniversaryOccurrence({
 }) {
   final delta = daysBetween(today, target);
   final note = switch (kind) {
+    AnniversaryKind.yearly => '每年重复',
     AnniversaryKind.birthday => years > 0 ? '满 $years 岁' : '生日',
     AnniversaryKind.milestone => years > 0 ? '$years 周年' : '起点',
   };
@@ -195,7 +233,7 @@ EventOccurrence _anniversaryOccurrence({
     parts: countdownParts(today, target, format: format),
     lead: delta == 0 ? '就是' : (delta > 0 ? '还有' : '已过'),
     note: note,
-    years: years,
+    years: kind == AnniversaryKind.yearly ? null : years,
     lunarLabel: lunarLabel,
   );
 }

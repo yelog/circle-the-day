@@ -56,10 +56,11 @@ class WidgetCardBackground extends StatelessWidget {
     final dark = background.isDark;
     final primary = dark ? const Color(0xFFFFFCF3) : const Color(0xFF20241F);
     final secondary = dark ? const Color(0xFFF5F0E5) : const Color(0xFF343A32);
+    final tertiary = dark ? const Color(0xFFC9C5B7) : const Color(0xFF586054);
     final colors = (dark ? AppPalette.dark : AppPalette.light).copyWith(
       ink: primary,
       mutedInk: secondary,
-      faintInk: secondary,
+      faintInk: tertiary,
       accent: dark ? const Color(0xFFFFEBCB) : const Color(0xFF772F23),
       rule: secondary.withAlpha(58),
     );

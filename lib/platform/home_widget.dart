@@ -65,28 +65,22 @@ String _encodeSnapshot(
 
 Map<String, Object?> _encodeEvent(DayEvent event, DateTime today) {
   if (event.isLunar) {
-    var from = DateTime(today.year, today.month, today.day - 2);
-    final dates = <String>[];
-    var futureCount = 0;
-    while (futureCount < 32) {
-      final next = nextLunarOccurrence(
-        startYear: event.lunarYear!,
-        month: event.lunarMonth!,
-        day: event.lunarDay!,
-        preferLeap: event.lunarLeap,
-        today: from,
-      );
-      if (next == null) break;
-      final date = next.date;
-      dates.add(formatIsoDate(date));
-      if (daysBetween(today, date) >= 0) futureCount++;
-      from = DateTime(date.year, date.month, date.day + 1);
+    if (event.type == DayEventType.countdown ||
+        event.type == DayEventType.dueDate) {
+      final date = event.actualSolarDate;
+      return {
+        'id': event.id,
+        'kind': event.type == DayEventType.dueDate ? 'due' : 'countdown',
+        'title': event.title,
+        if (date != null) 'date': formatIsoDate(date),
+      };
     }
     return {
       'id': event.id,
       'kind': 'lunar',
       'title': event.title,
-      'dates': dates,
+      if (event.type == DayEventType.monthly) 'monthly': true,
+      'dates': _lunarSnapshotDates(event, today),
     };
   }
   return {
@@ -95,6 +89,35 @@ Map<String, Object?> _encodeEvent(DayEvent event, DateTime today) {
     'title': event.title,
     'date': formatIsoDate(event.date!),
   };
+}
+
+List<String> _lunarSnapshotDates(DayEvent event, DateTime today) {
+  var from = DateTime(today.year, today.month, today.day - 2);
+  final dates = <String>[];
+  var futureCount = 0;
+  while (futureCount < 32) {
+    final next = event.type == DayEventType.monthly
+        ? nextLunarMonthlyOccurrence(
+            startYear: event.lunarYear!,
+            month: event.lunarMonth!,
+            day: event.lunarDay!,
+            preferLeap: event.lunarLeap,
+            today: from,
+          )
+        : nextLunarOccurrence(
+            startYear: event.lunarYear!,
+            month: event.lunarMonth!,
+            day: event.lunarDay!,
+            preferLeap: event.lunarLeap,
+            today: from,
+          );
+    if (next == null) break;
+    final date = next.date;
+    dates.add(formatIsoDate(date));
+    if (daysBetween(today, date) >= 0) futureCount++;
+    from = DateTime(date.year, date.month, date.day + 1);
+  }
+  return dates;
 }
 
 class HomeWidgetPublisher {

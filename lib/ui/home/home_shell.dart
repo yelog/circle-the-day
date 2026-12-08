@@ -492,24 +492,16 @@ class _MobileHeader extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: Text(
-                formatChineseDate(today, includeWeekday: true),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.end,
-                style: TextStyle(
-                  color: palette.faintInk,
-                  fontSize: 11,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _HeaderDate(date: today),
               ),
             ),
-            PageBackgroundButton(
+            _HeaderTools(
               repository: repository,
-              target: BackgroundTarget.home,
               today: today,
+              onFormat: onFormat,
             ),
-            _FormatButton(onPressed: onFormat),
           ],
         ),
         const SizedBox(height: 12),
@@ -530,6 +522,94 @@ class _MobileHeader extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _HeaderDate extends StatelessWidget {
+  const _HeaderDate({required this.date});
+
+  final DateTime date;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final fullLabel = formatChineseDate(date, includeWeekday: true);
+    return Semantics(
+      label: fullLabel,
+      excludeSemantics: true,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final label = constraints.maxWidth < 72
+              ? '${date.month}/${date.day}'
+              : constraints.maxWidth < 146
+              ? formatChineseDate(date)
+              : fullLabel;
+          return Align(
+            alignment: Alignment.centerRight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerRight,
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: palette.faintInk,
+                  fontSize: 11,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HeaderTools extends StatelessWidget {
+  const _HeaderTools({
+    required this.repository,
+    required this.today,
+    required this.onFormat,
+  });
+
+  final EventRepository repository;
+  final DateTime today;
+  final VoidCallback onFormat;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: palette.sheet.withValues(alpha: 0.68),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.rule.withValues(alpha: 0.72)),
+        boxShadow: [
+          BoxShadow(
+            color: palette.shadow.withValues(alpha: 0.16),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PageBackgroundButton(
+            repository: repository,
+            target: BackgroundTarget.home,
+            today: today,
+          ),
+          Container(
+            width: 1,
+            height: 20,
+            color: palette.rule.withValues(alpha: 0.72),
+          ),
+          _FormatButton(onPressed: onFormat),
+        ],
+      ),
     );
   }
 }
@@ -608,12 +688,11 @@ class _Sidebar extends StatelessWidget {
                   ),
                 ),
               ),
-              PageBackgroundButton(
+              _HeaderTools(
                 repository: repository,
-                target: BackgroundTarget.home,
                 today: today,
+                onFormat: onFormat,
               ),
-              _FormatButton(onPressed: onFormat),
             ],
           ),
           const SizedBox(height: 28),

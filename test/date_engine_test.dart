@@ -59,6 +59,42 @@ void main() {
     );
   });
 
+  test('农历按月按真实月份顺序包含闰月，小月夹取后在大月恢复', () {
+    final monthly = event(
+      type: DayEventType.monthly,
+      calendar: CalendarSystem.lunar,
+      lunarYear: 2025,
+      lunarMonth: 6,
+      lunarDay: 30,
+    );
+    for (final (now, expected) in [
+      (DateTime(2025, 7, 1), DateTime(2025, 7, 24)),
+      (DateTime(2025, 7, 24), DateTime(2025, 7, 24)),
+      (DateTime(2025, 7, 25), DateTime(2025, 8, 22)),
+      (DateTime(2025, 8, 22), DateTime(2025, 8, 22)),
+      (DateTime(2025, 8, 23), DateTime(2025, 9, 21)),
+      (DateTime(2025, 9, 22), DateTime(2025, 10, 20)),
+      (DateTime(2025, 10, 21), DateTime(2025, 11, 19)),
+      (DateTime(2026, 2, 17), DateTime(2026, 3, 18)),
+    ]) {
+      final occurrence = resolveEvent(monthly, now);
+      expect(occurrence.targetDate, expected);
+    }
+    expect(resolveEvent(monthly, DateTime(2025, 7, 25)).lunarLabel, '农历闰六月廿九');
+    expect(resolveEvent(monthly, DateTime(2025, 8, 23)).lunarLabel, '农历七月三十');
+  });
+
+  test('未来的农历按月记录从起始月开始', () {
+    final monthly = event(
+      type: DayEventType.monthly,
+      calendar: CalendarSystem.lunar,
+      lunarYear: 2040,
+      lunarMonth: 1,
+      lunarDay: 1,
+    );
+    expect(resolveEvent(monthly, today).targetDate, DateTime(2040, 2, 12));
+  });
+
   group('显示格式', () {
     test('天数、整周、周余天及过去日期使用同一规则', () {
       final due = event(type: DayEventType.dueDate, date: DateTime(2027, 2, 3));
@@ -251,9 +287,54 @@ void main() {
       );
       expect(occurrence.note, '满 36 岁');
     });
+
+    test('通用按年记录只显示每年重复，不返回年龄或周年', () {
+      final yearly = event(
+        type: DayEventType.anniversary,
+        anniversaryKind: AnniversaryKind.yearly,
+        date: DateTime(2021, 12, 18),
+      );
+      final occurrence = resolveEvent(yearly, today);
+      expect(occurrence.targetDate, DateTime(2026, 12, 18));
+      expect(occurrence.note, '每年重复');
+      expect(occurrence.years, isNull);
+    });
+
+    test('旧记录缺省仍是里程碑，通用按年记录可序列化往返', () {
+      final legacy = DayEvent.fromJson({
+        'id': 'legacy',
+        'title': '旧记录',
+        'type': 'anniversary',
+        'createdAt': '2026-01-01T00:00:00.000',
+        'date': '2021-12-18',
+      });
+      expect(legacy.anniversaryKind, AnniversaryKind.milestone);
+      final defaulted = event(
+        type: DayEventType.anniversary,
+        date: DateTime(2021, 12, 18),
+      );
+      expect(defaulted.anniversaryKind, AnniversaryKind.milestone);
+      final yearly = event(
+        type: DayEventType.anniversary,
+        anniversaryKind: AnniversaryKind.yearly,
+        date: DateTime(2021, 12, 18),
+      );
+      expect(yearly.toJson()['anniversaryKind'], 'yearly');
+      expect(
+        DayEvent.fromJson(yearly.toJson()).anniversaryKind,
+        AnniversaryKind.yearly,
+      );
+    });
   });
 
   group('农历', () {
+    test('农历换算无效闰月回落普通月并夹取小月日期', () {
+      expect(lunarToSolarDate(2024, 1, 30), DateTime(2024, 3, 9));
+      expect(lunarToSolarDate(2025, 6, 30, leap: true), DateTime(2025, 8, 22));
+      expect(lunarToSolarDate(2024, 6, 1, leap: true), DateTime(2024, 7, 6));
+      expect(lunarToSolarDate(2024, 1, 0), DateTime(2024, 2, 10));
+    });
+
     test('农历三十可输入，遇到小月取廿九', () {
       expect(lunarDayName(30), '三十');
       final next = nextLunarOccurrence(
@@ -319,6 +400,78 @@ void main() {
       );
       expect(occurrence, isNotNull);
       expect(occurrence!.usedLeap, isFalse);
+    });
+
+    test('农历单次和预产期固定换算为实际公历日期', () {
+      for (final type in [DayEventType.countdown, DayEventType.dueDate]) {
+        final fixed = event(
+          type: type,
+          calendar: CalendarSystem.lunar,
+          lunarYear: 2027,
+          lunarMonth: 2,
+          lunarDay: 3,
+        );
+        final occurrence = resolveEvent(fixed, today);
+        expect(occurrence.targetDate, DateTime(2027, 3, 10));
+        expect(occurrence.lunarLabel, '农历二月初三');
+        expect(
+          resolveEvent(fixed, DateTime(2027, 3, 11)).targetDate,
+          DateTime(2027, 3, 10),
+        );
+      }
+    });
+
+    test('农历按月与预产记录可无公历日期保存并恢复农历字段', () {
+      for (final type in [
+        DayEventType.monthly,
+        DayEventType.dueDate,
+        DayEventType.countdown,
+      ]) {
+        final lunar = event(
+          type: type,
+          calendar: CalendarSystem.lunar,
+          lunarYear: 2025,
+          lunarMonth: 6,
+          lunarDay: 30,
+        );
+        final json = lunar.toJson();
+        expect(json['date'], isNull);
+        expect(json['lunarYear'], 2025);
+        expect(json['lunarMonth'], 6);
+        expect(json['lunarDay'], 30);
+        expect(json['lunarLeap'], isFalse);
+        final restored = DayEvent.fromJson(json);
+        expect(restored.date, isNull);
+        expect(restored.calendar, CalendarSystem.lunar);
+        expect(restored.lunarYear, 2025);
+        expect(restored.lunarMonth, 6);
+        expect(restored.lunarDay, 30);
+        expect(restored.lunarLeap, isFalse);
+      }
+      final leap = event(
+        type: DayEventType.monthly,
+        calendar: CalendarSystem.lunar,
+        lunarYear: 2025,
+        lunarMonth: 6,
+        lunarDay: 30,
+        lunarLeap: true,
+      );
+      expect(DayEvent.fromJson(leap.toJson()).lunarLeap, isTrue);
+    });
+
+    test('农历通用按年记录仍换算下一次日期并显示每年重复', () {
+      final yearly = event(
+        type: DayEventType.anniversary,
+        anniversaryKind: AnniversaryKind.yearly,
+        calendar: CalendarSystem.lunar,
+        lunarYear: 1990,
+        lunarMonth: 11,
+        lunarDay: 1,
+      );
+      final occurrence = resolveEvent(yearly, today);
+      expect(occurrence.targetDate, DateTime(2026, 12, 9));
+      expect(occurrence.note, '每年重复');
+      expect(occurrence.years, isNull);
     });
   });
 }

@@ -215,10 +215,10 @@ enum NiceDayWidgetPayload: Decodable {
     case due(String, WidgetDay, WidgetCountFormat = .automatic)
     case anniversary(String, WidgetDay, WidgetCountFormat = .automatic)
     case monthly(String, WidgetDay, WidgetCountFormat = .automatic)
-    case lunar(String, [WidgetDay], WidgetCountFormat = .automatic)
+    case lunar(String, [WidgetDay], WidgetCountFormat = .automatic, monthly: Bool = false)
 
     private enum Kind: String, Decodable { case year, countdown, due, anniversary, monthly, lunar }
-    private enum Keys: CodingKey { case kind, title, date, dates, format }
+    private enum Keys: CodingKey { case kind, title, date, dates, format, monthly }
 
     var isYear: Bool {
         if case .year = self { return true }
@@ -233,7 +233,7 @@ enum NiceDayWidgetPayload: Decodable {
              let .due(title, _, _),
              let .anniversary(title, _, _),
              let .monthly(title, _, _),
-             let .lunar(title, _, _):
+             let .lunar(title, _, _, _):
             return title
         }
     }
@@ -248,8 +248,12 @@ enum NiceDayWidgetPayload: Decodable {
             return "\(date.label) · 每年"
         case let .monthly(_, date, _):
             return "每月 \(date.day) 日"
-        case let .lunar(_, dates, _):
+        case let .lunar(_, dates, _, monthly):
             let today = WidgetDay(localDate: Date(), in: .current)
+            if monthly {
+                guard let next = dates.first(where: { $0 >= today }) else { return "农历每月" }
+                return "\(next.label) · 农历每月"
+            }
             guard let next = dates.first(where: { $0 >= today }) else { return "农历 · 每年" }
             return "\(next.label) · 农历每年"
         }
@@ -295,7 +299,8 @@ enum NiceDayWidgetPayload: Decodable {
             self = .lunar(
                 title,
                 try fields.decode([WidgetDay].self, forKey: .dates),
-                format
+                format,
+                monthly: (try? fields.decode(Bool.self, forKey: .monthly)) ?? false
             )
         }
     }
@@ -334,14 +339,15 @@ enum NiceDayWidgetPayload: Decodable {
             return .event(title, label: "每月 \(start.day) 日",
                           target: nextMonthlyDate(from: start, onOrAfter: today),
                           today: today, format: format)
-        case let .lunar(title, dates, format):
+        case let .lunar(title, dates, format, monthly):
+            let label = monthly ? "农历每月" : "农历纪念日"
             guard let target = dates.first(where: { $0 >= today }) else {
-                return WidgetCard(title: title, lead: "农历纪念日", metric: .update,
+                return WidgetCard(title: title, lead: label, metric: .update,
                                   dateLabel: "打开 App 更新", detail: "")
             }
             return .event(
                 title,
-                label: "农历纪念日",
+                label: label,
                 target: target,
                 today: today,
                 format: format
@@ -378,7 +384,7 @@ enum NiceDayWidgetPayload: Decodable {
         case let .monthly(title, start, format):
             return .event(title, target: nextMonthlyDate(from: start, onOrAfter: today),
                           today: today, format: format)
-        case let .lunar(title, dates, format):
+        case let .lunar(title, dates, format, _):
             guard let target = dates.filter({ $0 >= today }).min() ?? dates.max() else {
                 return nil
             }

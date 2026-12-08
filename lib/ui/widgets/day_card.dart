@@ -18,6 +18,7 @@ class DayCard extends StatelessWidget {
     this.onTap,
     this.compact = false,
     this.background = WidgetBackground.paper,
+    this.badgeLabel,
   }) : event = null,
        occurrence = null;
 
@@ -28,6 +29,7 @@ class DayCard extends StatelessWidget {
     this.onTap,
     this.compact = false,
     this.background = WidgetBackground.paper,
+    this.badgeLabel,
   }) : progress = null;
 
   final YearProgress? progress;
@@ -36,6 +38,7 @@ class DayCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool compact;
   final WidgetBackground background;
+  final String? badgeLabel;
 
   @override
   Widget build(BuildContext context) =>
@@ -223,6 +226,11 @@ class DayCard extends StatelessWidget {
             ),
           ),
         ),
+        if (badgeLabel != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 8, top: 1),
+            child: _CardBadge(label: badgeLabel!),
+          ),
         if (onTap != null)
           Padding(
             padding: const EdgeInsets.only(left: 8, top: 1),
@@ -289,10 +297,55 @@ class DayCard extends StatelessWidget {
 
   static String _eventTypeLabel(DayEvent event) => switch (event.type) {
     DayEventType.dueDate => '预产日期',
-    DayEventType.anniversary => event.isLunar ? '农历纪念日' : '纪念日',
+    DayEventType.anniversary => switch (event.anniversaryKind) {
+      AnniversaryKind.yearly => '每年重复',
+      AnniversaryKind.birthday => '生日',
+      AnniversaryKind.milestone => event.isLunar ? '农历纪念日' : '纪念日',
+    },
     DayEventType.countdown => '目标日期',
     DayEventType.monthly => '每月重复',
   };
+}
+
+class _CardBadge extends StatelessWidget {
+  const _CardBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return Semantics(
+      label: '当前首页主卡',
+      excludeSemantics: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: palette.ink.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: palette.ink.withValues(alpha: 0.14)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.push_pin_rounded, size: 11, color: palette.mutedInk),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  color: palette.mutedInk,
+                  fontSize: 10,
+                  height: 1.1,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 String eventSubtitle(DayEvent event, EventOccurrence occurrence) {

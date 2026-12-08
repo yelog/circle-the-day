@@ -116,8 +116,8 @@ Future<({CountdownFormat? format})?> showCountdownFormatPicker(
                   padding: const EdgeInsets.only(bottom: 14),
                   child: Text(
                     global
-                        ? '选择后会更新所有跟随默认的日子。右侧是同一段日期的实际读数。'
-                        : '只影响这个日子，也可以继续跟随默认。',
+                        ? '点选后立即应用，并更新所有跟随默认的日子。右侧是同一段日期的实际读数。'
+                        : '点选后立即应用，只影响这个日子；也可以继续跟随默认。',
                     style: TextStyle(
                       color: palette.mutedInk,
                       fontSize: 13,

@@ -25,13 +25,16 @@ class PaperBackdrop extends StatelessWidget {
     final secondaryInk = theme.brightness == Brightness.dark
         ? const Color(0xFFF5F0E5)
         : const Color(0xFF343A32);
+    final tertiaryInk = theme.brightness == Brightness.dark
+        ? const Color(0xFFC9C5B7)
+        : const Color(0xFF586054);
     return theme.copyWith(
       extensions: [
         palette.copyWith(
           sheet: palette.sheet.withAlpha(110),
           shadow: palette.shadow.withAlpha(18),
           mutedInk: secondaryInk,
-          faintInk: secondaryInk,
+          faintInk: tertiaryInk,
         ),
       ],
     );

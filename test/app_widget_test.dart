@@ -101,7 +101,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('320 像素宽屏可输入农历生日，预览即时变化并能带键盘保存', (tester) async {
+  testWidgets('320 像素下可直接添加按年重复的农历日子并带键盘保存', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -114,8 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('按年重复'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('生日').first);
-    await tester.pumpAndSettle();
+    expect(find.text('每年的这一天是'), findsNothing);
     await tester.ensureVisible(find.text('农历'));
     await tester.tap(find.text('农历'));
     await tester.pumpAndSettle();
@@ -131,8 +130,91 @@ void main() {
     await tester.tap(find.byKey(const Key('save-event')));
     await tester.pumpAndSettle();
     expect(repository.pinnedEvent?.calendar, CalendarSystem.lunar);
-    expect(repository.pinnedEvent?.anniversaryKind, AnniversaryKind.birthday);
+    expect(repository.pinnedEvent?.anniversaryKind, AnniversaryKind.yearly);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final (type, label) in [
+    (DayEventType.countdown, '不重复'),
+    (DayEventType.monthly, '按月重复'),
+    (DayEventType.anniversary, '按年重复'),
+  ]) {
+    testWidgets('$label 可在日期右侧切换历法，保存后能再次编辑农历日期', (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final storage = MemoryEventStorage();
+      final repository = EventRepository(storage);
+      await repository.load();
+      await tester.pumpWidget(
+        NiceDayApp(repository: repository, now: () => DateTime(2024, 2, 10)),
+      );
+      Future<void> tap(Finder target) async {
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byKey(const Key('add-event')));
+      final date = find.byKey(const Key('event-date'));
+      await tap(find.text('农历'));
+      await tap(find.text(label));
+      final lunarToggle = tester.getRect(find.text('农历'));
+      expect(
+        lunarToggle.center.dy,
+        inInclusiveRange(tester.getRect(date).top, tester.getRect(date).bottom),
+      );
+      expect(lunarToggle.left, greaterThan(tester.getRect(date).right));
+      expect(find.text('2024 年 正月初一'), findsOneWidget);
+      await tap(date);
+      await tap(find.text('初三'));
+      await tap(find.text('确定'));
+      await tap(find.text('公历'));
+      expect(find.text('2024 年 2 月 12 日'), findsWidgets);
+      await tap(find.text('农历'));
+      await tester.enterText(find.byKey(const Key('event-title')), '聚餐');
+      await tap(find.byKey(const Key('save-event')));
+      final reopened = EventRepository(storage);
+      await reopened.load();
+      final saved = reopened.events.single;
+      expect(saved.type, type);
+      expect(saved.isLunar, isTrue);
+      expect((saved.lunarYear, saved.lunarMonth, saved.lunarDay), (2024, 1, 3));
+      await tap(find.byType(DayCard).first);
+      await tap(find.text('编辑'));
+      expect(find.text('2024 年 正月初三'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('编辑已保存的生日后保留年龄', (tester) async {
+    final repository = EventRepository(MemoryEventStorage());
+    await repository.load();
+    await repository.saveEvent(
+      DayEvent(
+        id: 'birthday',
+        title: '妈妈生日',
+        type: DayEventType.anniversary,
+        anniversaryKind: AnniversaryKind.birthday,
+        date: DateTime(1966, 12, 10),
+        createdAt: DateTime(2026),
+      ),
+      pinIfFirst: true,
+    );
+    await tester.pumpWidget(
+      NiceDayApp(repository: repository, now: () => DateTime(2026, 12, 8)),
+    );
+    await tester.tap(find.byType(DayCard).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('编辑'));
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-event')));
+    await tester.pumpAndSettle();
+    expect(repository.pinnedEvent?.anniversaryKind, AnniversaryKind.birthday);
+    expect(find.text('满 60 岁'), findsWidgets);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -157,8 +239,12 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.byType(EventTile), findsNothing);
+    expect(find.text('当前主卡'), findsOneWidget);
+    expect(find.text('恢复年度主卡'), findsOneWidget);
     await tester.tap(find.byType(AnnualTile));
     await tester.pumpAndSettle();
+    expect(find.text('当前主卡'), findsNothing);
+    expect(find.text('设为主卡'), findsOneWidget);
     await tester.tap(find.text('设为主卡'));
     await tester.pumpAndSettle();
     expect(repository.pinnedId, isNull);
@@ -278,7 +364,7 @@ void main() {
     await tester.tap(find.text('小组件预览'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, '清单'));
+    await tester.tap(find.text('清单'));
     await tester.pumpAndSettle();
     expect(
       find.descendant(
@@ -329,7 +415,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('小组件预览'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, '清单'));
+    await tester.tap(find.text('清单'));
     await tester.pumpAndSettle();
     Finder rowText(String label) => find.descendant(
       of: find.byType(AgendaCard),

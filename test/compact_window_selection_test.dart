@@ -54,7 +54,7 @@ void main() {
     await repository.load();
     await _startApp(tester, repository);
     await _tap(tester, find.text('小窗背景'));
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
     expect(_inCard('交稿'), findsOneWidget);
     expect(_inCard('首页日子'), findsNothing);
     await _tap(tester, find.byTooltip('关闭'));

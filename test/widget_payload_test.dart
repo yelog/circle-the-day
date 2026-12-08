@@ -28,6 +28,36 @@ void main() {
     lunarMonth: 11,
     lunarDay: 1,
   );
+  final lunarMonthly = DayEvent(
+    id: 'lunar-monthly',
+    title: '农历每月',
+    type: DayEventType.monthly,
+    createdAt: today,
+    calendar: CalendarSystem.lunar,
+    lunarYear: 2025,
+    lunarMonth: 6,
+    lunarDay: 30,
+  );
+  final lunarDue = DayEvent(
+    id: 'lunar-due',
+    title: '农历预产期',
+    type: DayEventType.dueDate,
+    createdAt: today,
+    calendar: CalendarSystem.lunar,
+    lunarYear: 2027,
+    lunarMonth: 2,
+    lunarDay: 3,
+  );
+  final lunarCountdown = DayEvent(
+    id: 'lunar-countdown',
+    title: '农历倒数',
+    type: DayEventType.countdown,
+    createdAt: today,
+    calendar: CalendarSystem.lunar,
+    lunarYear: 2027,
+    lunarMonth: 2,
+    lunarDay: 3,
+  );
 
   test('一次发布主卡和全部事件，以本地录入顺序传递组件所需字段', () {
     final input = (events: [due, birthday], pinnedId: 'due', today: today);
@@ -41,6 +71,7 @@ void main() {
     });
     expect(snapshot['agenda'][0], snapshot['main']);
     expect(snapshot['agenda'][1]['kind'], 'lunar');
+    expect(snapshot['agenda'][1].containsKey('monthly'), isFalse);
     expect(
       snapshot['agenda'][1].keys,
       unorderedEquals(['id', 'kind', 'title', 'dates']),
@@ -76,6 +107,60 @@ void main() {
     expect(tomorrow, hasLength(33));
     expect(tomorrow.take(32), orderedEquals(dates));
     expect(lunarDates(12).first, dates[1]);
+  });
+
+  test('农历按月输出月度标记和快照范围，单次与预产期换算公历日期', () {
+    List<String> monthlyDates(int day) {
+      final snapshot = jsonDecode(
+        widgetPayload((
+          events: [lunarMonthly],
+          pinnedId: null,
+          today: DateTime(2025, 7, day),
+        )),
+      );
+      return List<String>.from(snapshot['agenda'][0]['dates'] as List);
+    }
+
+    final monthlySnapshot = jsonDecode(
+      widgetPayload((
+        events: [lunarMonthly],
+        pinnedId: null,
+        today: DateTime(2025, 7, 24),
+      )),
+    );
+    final monthly = monthlySnapshot['agenda'][0];
+    expect(monthly['kind'], 'lunar');
+    expect(monthly['monthly'], isTrue);
+    expect(
+      monthly.keys,
+      unorderedEquals(['id', 'kind', 'title', 'monthly', 'dates']),
+    );
+    final dates = monthlyDates(24);
+    expect(
+      dates.take(4),
+      orderedEquals(['2025-07-24', '2025-08-22', '2025-09-21', '2025-10-20']),
+    );
+    expect(dates, hasLength(32));
+    expect(dates.toSet().length, dates.length);
+    expect(dates, orderedEquals([...dates]..sort()));
+    final tomorrow = monthlyDates(25);
+    expect(tomorrow, hasLength(33));
+    expect(tomorrow.take(32), orderedEquals(dates));
+
+    for (final (event, kind) in [
+      (lunarDue, 'due'),
+      (lunarCountdown, 'countdown'),
+    ]) {
+      final snapshot = jsonDecode(
+        widgetPayload((events: [event], pinnedId: null, today: today)),
+      );
+      expect(snapshot['agenda'][0], {
+        'id': event.id,
+        'kind': kind,
+        'title': event.title,
+        'date': '2027-03-10',
+      });
+    }
   });
 
   test('主卡和清单携带各自的有效格式，年度在个人日子置顶时也能单独设置', () {

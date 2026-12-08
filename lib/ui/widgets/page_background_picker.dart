@@ -106,14 +106,29 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  widget.title,
-                  style: Theme.of(context).textTheme.titleLarge,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: _saving ? null : () => Navigator.pop(context),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '选中后立即应用，下面的卡片会同步预览。',
-                  style: TextStyle(color: palette.mutedInk, fontSize: 13),
+                  '选中即应用并保存；关闭后仍保持当前选择。',
+                  style: TextStyle(
+                    color: palette.mutedInk,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Flexible(
@@ -128,13 +143,33 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Text(
-                              '效果预览',
-                              style: TextStyle(
-                                color: palette.mutedInk,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '效果预览',
+                                    style: TextStyle(
+                                      color: palette.mutedInk,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  _saving
+                                      ? '保存中…'
+                                      : _error == null
+                                      ? '已自动保存'
+                                      : '未保存',
+                                  style: TextStyle(
+                                    color: _error == null
+                                        ? palette.sage
+                                        : palette.accent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 8),
                             _PagePreview(
@@ -175,11 +210,20 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                   ),
                 ),
                 if (_error != null)
-                  Semantics(liveRegion: true, child: Text(_error!)),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        style: TextStyle(color: palette.accent),
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 12),
-                FilledButton(
+                OutlinedButton(
                   onPressed: _saving ? null : () => Navigator.pop(context),
-                  child: Text(_saving ? '保存中…' : '完成'),
+                  child: Text(_saving ? '保存中…' : '关闭'),
                 ),
               ],
             ),

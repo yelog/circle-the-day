@@ -14,7 +14,9 @@ import '../app_theme.dart';
 import '../widgets/countdown_format_picker.dart';
 import '../widgets/day_card.dart';
 import '../widgets/paper_backdrop.dart';
+import '../widgets/segmented_control.dart';
 import 'event_date_picker.dart';
+import 'lunar_date_picker.dart';
 
 Future<DayEvent?> showEventEditor(
   BuildContext context, {
@@ -91,7 +93,6 @@ class EventEditorPage extends StatefulWidget {
 class _EventEditorPageState extends State<EventEditorPage> {
   late final TextEditingController _titleController;
   late DayEventType _type;
-  late AnniversaryKind _anniversaryKind;
   late CalendarSystem _calendar;
   late DateTime _solarDate;
   late int _lunarYear;
@@ -112,7 +113,6 @@ class _EventEditorPageState extends State<EventEditorPage> {
     final event = widget.event;
     final todayLunar = Lunar.fromDate(widget.today);
     _type = event?.type ?? DayEventType.countdown;
-    _anniversaryKind = event?.anniversaryKind ?? AnniversaryKind.milestone;
     _calendar = event?.calendar ?? CalendarSystem.solar;
     _format = event?.format;
     _solarDate = event?.date ?? dateOnly(widget.today);
@@ -138,14 +138,60 @@ class _EventEditorPageState extends State<EventEditorPage> {
               widget.event?.type == DayEventType.dueDate
           ? DayEventType.dueDate
           : type;
-      if (type != DayEventType.anniversary) {
-        _calendar = CalendarSystem.solar;
-      }
       _error = null;
     });
   }
 
-  Future<void> _pickSolarDate() async {
+  DateTime get _lunarAsSolar =>
+      lunarToSolarDate(_lunarYear, _lunarMonth, _lunarDay, leap: _lunarLeap);
+
+  void _setLunar(Lunar date) {
+    _lunarYear = date.getYear();
+    _lunarMonth = date.getMonth().abs();
+    _lunarDay = date.getDay();
+    _lunarLeap = date.getMonth() < 0;
+  }
+
+  void _changeCalendar(CalendarSystem value) {
+    if (value == _calendar) return;
+    setState(() {
+      if (value == CalendarSystem.lunar) {
+        final lunar = Lunar.fromDate(_solarDate);
+        if (lunar.getYear() < 1900 || lunar.getYear() > 2200) {
+          _error = '这一天超出了可选农历年份（1900–2200）。';
+          return;
+        }
+        _setLunar(lunar);
+      } else {
+        final solar = _lunarAsSolar;
+        if (solar.year < 1900 || solar.year > 2200) {
+          _error = '这一天超出了可选公历年份（1900–2200）。';
+          return;
+        }
+        _solarDate = solar;
+      }
+      _calendar = value;
+      _error = null;
+    });
+  }
+
+  Future<void> _pickDate() async {
+    if (_calendar == CalendarSystem.lunar) {
+      final selected = await showDialog<Lunar>(
+        context: context,
+        builder: (_) => LunarDatePicker(
+          initialDate: Lunar.fromDate(_lunarAsSolar),
+          today: widget.today,
+        ),
+      );
+      if (selected != null && mounted) {
+        setState(() {
+          _setLunar(selected);
+          _error = null;
+        });
+      }
+      return;
+    }
     final selected = await showDialog<DateTime>(
       context: context,
       builder: (context) => EventDatePicker(
@@ -169,7 +215,11 @@ class _EventEditorPageState extends State<EventEditorPage> {
     createdAt: _createdAt,
     date: _calendar == CalendarSystem.solar ? _solarDate : null,
     calendar: _calendar,
-    anniversaryKind: _anniversaryKind,
+    anniversaryKind:
+        _type == DayEventType.anniversary &&
+            widget.event?.repeatsAnnually != true
+        ? AnniversaryKind.yearly
+        : widget.event?.anniversaryKind ?? AnniversaryKind.milestone,
     lunarYear: _calendar == CalendarSystem.lunar ? _lunarYear : null,
     lunarMonth: _calendar == CalendarSystem.lunar ? _lunarMonth : null,
     lunarDay: _calendar == CalendarSystem.lunar ? _lunarDay : null,
@@ -239,60 +289,17 @@ class _EventEditorPageState extends State<EventEditorPage> {
       onTitleChanged: (_) => setState(() => _error = null),
       type: _type,
       onTypeChanged: _setType,
-      anniversaryKind: _anniversaryKind,
-      onAnniversaryKindChanged: (value) {
-        setState(() => _anniversaryKind = value);
-      },
       calendar: _calendar,
-      onCalendarChanged: (value) {
-        setState(() {
-          _calendar = value;
-          _error = null;
-        });
-      },
-      solarDate: _solarDate,
-      onPickSolarDate: _pickSolarDate,
-      lunarYear: _lunarYear,
-      lunarMonth: _lunarMonth,
-      lunarDay: _lunarDay,
-      lunarLeap: _lunarLeap,
-      onLunarYearChanged: (value) {
-        setState(() {
-          _lunarYear = value;
-          final leap = leapMonthOf(value);
-          if (_lunarLeap && leap != _lunarMonth) {
-            _lunarLeap = false;
-          }
-          _clampLunarDay();
-          _error = null;
-        });
-      },
-      onLunarMonthChanged: (value) {
-        setState(() {
-          _lunarMonth = value;
-          if (leapMonthOf(_lunarYear) != value) {
-            _lunarLeap = false;
-          }
-          final days = lunarMonthDayCount(_lunarYear, value, leap: _lunarLeap);
-          if (days > 0 && _lunarDay > days) {
-            _lunarDay = days;
-          }
-          _error = null;
-        });
-      },
-      onLunarDayChanged: (value) {
-        setState(() {
-          _lunarDay = value;
-          _error = null;
-        });
-      },
-      onLunarLeapChanged: (value) {
-        setState(() {
-          _lunarLeap = value;
-          _clampLunarDay();
-          _error = null;
-        });
-      },
+      onCalendarChanged: _changeCalendar,
+      dateLabel: _calendar == CalendarSystem.solar
+          ? formatChineseDate(_solarDate)
+          : '$_lunarYear 年 ${lunarMonthName(_lunarMonth, leap: _lunarLeap)}${lunarDayName(_lunarDay)}',
+      monthlyHint: _type != DayEventType.monthly
+          ? null
+          : _calendar == CalendarSystem.lunar
+          ? (_lunarDay == 30 ? '小月按廿九，闰月也重复' : '闰月也重复')
+          : (_solarDate.day > 28 ? '当月没有这一天时，按月末计算' : null),
+      onPickDate: _pickDate,
       formatLabel:
           _format?.label ??
           '跟随默认 · ${widget.defaultFormat?.label ?? automaticFormatLabel}',
@@ -336,11 +343,6 @@ class _EventEditorPageState extends State<EventEditorPage> {
       ),
     );
   }
-
-  void _clampLunarDay() {
-    final count = lunarMonthDayCount(_lunarYear, _lunarMonth, leap: _lunarLeap);
-    if (count > 0 && _lunarDay > count) _lunarDay = count;
-  }
 }
 
 class _EditorContent extends StatelessWidget {
@@ -352,20 +354,11 @@ class _EditorContent extends StatelessWidget {
     required this.saving,
     required this.type,
     required this.onTypeChanged,
-    required this.anniversaryKind,
-    required this.onAnniversaryKindChanged,
     required this.calendar,
     required this.onCalendarChanged,
-    required this.solarDate,
-    required this.onPickSolarDate,
-    required this.lunarYear,
-    required this.lunarMonth,
-    required this.lunarDay,
-    required this.lunarLeap,
-    required this.onLunarYearChanged,
-    required this.onLunarMonthChanged,
-    required this.onLunarDayChanged,
-    required this.onLunarLeapChanged,
+    required this.dateLabel,
+    required this.monthlyHint,
+    required this.onPickDate,
     required this.formatLabel,
     required this.onChooseFormat,
     required this.preview,
@@ -381,20 +374,11 @@ class _EditorContent extends StatelessWidget {
   final bool saving;
   final DayEventType type;
   final ValueChanged<DayEventType> onTypeChanged;
-  final AnniversaryKind anniversaryKind;
-  final ValueChanged<AnniversaryKind> onAnniversaryKindChanged;
   final CalendarSystem calendar;
   final ValueChanged<CalendarSystem> onCalendarChanged;
-  final DateTime solarDate;
-  final VoidCallback onPickSolarDate;
-  final int lunarYear;
-  final int lunarMonth;
-  final int lunarDay;
-  final bool lunarLeap;
-  final ValueChanged<int> onLunarYearChanged;
-  final ValueChanged<int> onLunarMonthChanged;
-  final ValueChanged<int> onLunarDayChanged;
-  final ValueChanged<bool> onLunarLeapChanged;
+  final String dateLabel;
+  final String? monthlyHint;
+  final VoidCallback onPickDate;
   final String formatLabel;
   final VoidCallback onChooseFormat;
   final Widget preview;
@@ -442,7 +426,7 @@ class _EditorContent extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _SegmentedControl<DayEventType>(
+                    SegmentedControl<DayEventType>(
                       label: '重复',
                       value: type == DayEventType.dueDate
                           ? DayEventType.countdown
@@ -454,18 +438,6 @@ class _EditorContent extends StatelessWidget {
                       },
                       onChanged: onTypeChanged,
                     ),
-                    if (type == DayEventType.anniversary) ...[
-                      const SizedBox(height: 16),
-                      _SegmentedControl<AnniversaryKind>(
-                        label: '每年的这一天是',
-                        value: anniversaryKind,
-                        options: const {
-                          AnniversaryKind.milestone: '纪念日',
-                          AnniversaryKind.birthday: '生日',
-                        },
-                        onChanged: onAnniversaryKindChanged,
-                      ),
-                    ],
                     const SizedBox(height: 20),
                     _FieldLabel(
                       label: '名字',
@@ -473,10 +445,7 @@ class _EditorContent extends StatelessWidget {
                         DayEventType.dueDate => '例如：小满的到来',
                         DayEventType.countdown => '例如：冬日旅行',
                         DayEventType.monthly => '例如：发薪日',
-                        DayEventType.anniversary =>
-                          anniversaryKind == AnniversaryKind.birthday
-                              ? '例如：妈妈生日'
-                              : '例如：结婚纪念日',
+                        DayEventType.anniversary => '例如：结婚纪念日',
                       },
                     ),
                     const SizedBox(height: 7),
@@ -497,53 +466,46 @@ class _EditorContent extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
-                    if (type == DayEventType.anniversary) ...[
-                      const SizedBox(height: 18),
-                      _SegmentedControl<CalendarSystem>(
-                        label: '按哪种历法记',
-                        value: calendar,
-                        options: const {
-                          CalendarSystem.solar: '公历',
-                          CalendarSystem.lunar: '农历',
-                        },
-                        onChanged: onCalendarChanged,
-                      ),
-                    ],
                     const SizedBox(height: 20),
-                    if (calendar == CalendarSystem.solar) ...[
-                      _FieldLabel(
-                        label: type == DayEventType.anniversary
-                            ? (anniversaryKind == AnniversaryKind.birthday
-                                  ? '出生日期'
-                                  : '起始日期')
-                            : type == DayEventType.dueDate
-                            ? '预产日期'
-                            : type == DayEventType.monthly
-                            ? '起始日期'
-                            : '目标日期',
-                        hint: type == DayEventType.monthly && solarDate.day > 28
-                            ? '当月没有这一天时，按月末计算'
-                            : null,
-                      ),
-                      const SizedBox(height: 7),
-                      _EditorFieldButton(
-                        label: formatChineseDate(solarDate),
-                        semanticLabel:
-                            '选择日期，当前 ${formatChineseDate(solarDate)}',
-                        icon: Icons.calendar_today_outlined,
-                        onTap: onPickSolarDate,
-                      ),
-                    ] else
-                      _LunarFields(
-                        year: lunarYear,
-                        month: lunarMonth,
-                        day: lunarDay,
-                        leap: lunarLeap,
-                        onYearChanged: onLunarYearChanged,
-                        onMonthChanged: onLunarMonthChanged,
-                        onDayChanged: onLunarDayChanged,
-                        onLeapChanged: onLunarLeapChanged,
-                      ),
+                    _FieldLabel(
+                      label: switch (type) {
+                        DayEventType.anniversary ||
+                        DayEventType.monthly => '起始日期',
+                        DayEventType.dueDate => '预产日期',
+                        DayEventType.countdown => '目标日期',
+                      },
+                      hint: monthlyHint,
+                    ),
+                    const SizedBox(height: 7),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _EditorFieldButton(
+                            key: const Key('event-date'),
+                            label: dateLabel,
+                            semanticLabel:
+                                '选择${calendar == CalendarSystem.solar ? '公历' : '农历'}日期，当前 $dateLabel',
+                            icon: Icons.calendar_today_outlined,
+                            onTap: onPickDate,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        SizedBox(
+                          width:
+                              (MediaQuery.textScalerOf(context).scale(26) * 2 +
+                                      36)
+                                  .clamp(100, 144),
+                          child: SegmentedControl<CalendarSystem>(
+                            value: calendar,
+                            options: const {
+                              CalendarSystem.solar: '公历',
+                              CalendarSystem.lunar: '农历',
+                            },
+                            onChanged: onCalendarChanged,
+                          ),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 18),
                     const _FieldLabel(label: '倒计时格式'),
                     const SizedBox(height: 7),
@@ -605,153 +567,6 @@ class _EditorContent extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LunarFields extends StatelessWidget {
-  const _LunarFields({
-    required this.year,
-    required this.month,
-    required this.day,
-    required this.leap,
-    required this.onYearChanged,
-    required this.onMonthChanged,
-    required this.onDayChanged,
-    required this.onLeapChanged,
-  });
-
-  final int year;
-  final int month;
-  final int day;
-  final bool leap;
-  final ValueChanged<int> onYearChanged;
-  final ValueChanged<int> onMonthChanged;
-  final ValueChanged<int> onDayChanged;
-  final ValueChanged<bool> onLeapChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final leapMonth = leapMonthOf(year);
-    final canUseLeap = leapMonth == month;
-    final days = lunarMonthDayCount(year, month, leap: canUseLeap && leap);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _FieldLabel(label: '农历日期', hint: '按农历逐年重复'),
-        const SizedBox(height: 7),
-        Row(
-          children: [
-            Expanded(
-              flex: 4,
-              child: DropdownButtonFormField<int>(
-                key: const Key('lunar-year'),
-                initialValue: year,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '年'),
-                items: [
-                  for (var value = 1900; value <= 2200; value++)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text('$value 年', overflow: TextOverflow.ellipsis),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    onYearChanged(value);
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 4,
-              child: DropdownButtonFormField<int>(
-                key: const Key('lunar-month'),
-                initialValue: month,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '月'),
-                items: [
-                  for (var value = 1; value <= 12; value++)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(
-                        lunarMonthName(value, leap: leap && leapMonth == value),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    onMonthChanged(value);
-                  }
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 3,
-              child: DropdownButtonFormField<int>(
-                key: const Key('lunar-day'),
-                initialValue: day,
-                isExpanded: true,
-                decoration: const InputDecoration(labelText: '日'),
-                items: [
-                  for (var value = 1; value <= days; value++)
-                    DropdownMenuItem(
-                      value: value,
-                      child: Text(
-                        lunarDayName(value),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (value) {
-                  if (value != null) {
-                    onDayChanged(value);
-                  }
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 7),
-        Row(
-          children: [
-            if (canUseLeap)
-              Expanded(
-                child: CheckboxListTile(
-                  value: leap,
-                  onChanged: (value) => onLeapChanged(value ?? false),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(
-                    '过闰$month月',
-                    style: TextStyle(color: palette.ink, fontSize: 13),
-                  ),
-                ),
-              )
-            else
-              Expanded(
-                child: Text(
-                  '$year 年的${lunarMonthName(month)}共 $days 天。',
-                  style: TextStyle(
-                    color: palette.faintInk,
-                    fontSize: 11,
-                    height: 1.45,
-                  ),
-                ),
-              ),
-            if (days > 0 && day > days)
-              Text(
-                '本月只有 $days 天',
-                style: TextStyle(color: palette.accent, fontSize: 11),
-              ),
-          ],
         ),
       ],
     );
@@ -851,90 +666,6 @@ class _EditorFieldButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _SegmentedControl<T> extends StatelessWidget {
-  const _SegmentedControl({
-    required this.label,
-    required this.value,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final String label;
-  final T value;
-  final Map<T, String> options;
-  final ValueChanged<T> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: palette.mutedInk,
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-        const SizedBox(height: 7),
-        Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(
-            color: palette.paperDeep,
-            borderRadius: BorderRadius.circular(11),
-          ),
-          child: Row(
-            children: [
-              for (final entry in options.entries)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: entry.key == value,
-                    child: Material(
-                      color: entry.key == value
-                          ? palette.ink
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
-                      child: InkWell(
-                        onTap: () => onChanged(entry.key),
-                        borderRadius: BorderRadius.circular(8),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Center(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 8,
-                              ),
-                              child: Text(
-                                entry.value,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: entry.key == value
-                                      ? palette.paper
-                                      : palette.ink,
-                                  fontSize: 13,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

@@ -81,7 +81,7 @@ void main() {
     expect(find.text('58 天'), findsOneWidget);
     await tap(tester, find.byType(DayCard));
     await tap(tester, find.text('小组件预览'));
-    await tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await tap(tester, find.text('清单'));
     for (final value in ['1 个月 30 天', '58 天']) {
       expect(
         find.descendant(
@@ -131,7 +131,7 @@ void main() {
       '11 个月',
     );
     await tap(tester, find.text('小组件预览'));
-    await tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await tap(tester, find.text('清单'));
     await tap(tester, find.text('大号'));
     expect(find.text('今年还剩 11 个月'), findsOneWidget);
     expect(

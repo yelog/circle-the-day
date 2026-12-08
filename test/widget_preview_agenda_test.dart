@@ -37,7 +37,7 @@ void main() {
       ),
     );
     await _openPreview(tester, repository);
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
 
     Finder row(String label) => find.descendant(
       of: find.byType(AgendaCard),
@@ -72,7 +72,7 @@ void main() {
       );
     }
     await _openPreview(tester, repository);
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
 
     Finder row(String label) => find.descendant(
       of: find.byWidgetPredicate(
@@ -218,7 +218,7 @@ void main() {
     final repository = EventRepository(MemoryEventStorage());
     await repository.load();
     await _openPreview(tester, repository);
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
     expect(find.textContaining('长按主屏'), findsOneWidget);
     expect(find.textContaining('编辑小组件'), findsOneWidget);
     expect(find.textContaining('勾选想看的日子'), findsOneWidget);
@@ -229,7 +229,7 @@ void main() {
     final repository = EventRepository(MemoryEventStorage());
     await repository.load();
     await _openPreview(tester, repository);
-    await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+    await _tap(tester, find.text('清单'));
     expect(find.textContaining('重新配置'), findsOneWidget);
     expect(find.textContaining('编辑'), findsOneWidget);
     expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);

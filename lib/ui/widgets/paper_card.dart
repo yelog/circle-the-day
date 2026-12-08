@@ -126,6 +126,22 @@ class _PaperCardState extends State<PaperCard> {
                       ),
                     ),
                   ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: RadialGradient(
+                            center: const Alignment(-0.72, 0.12),
+                            radius: 1.05,
+                            colors: [
+                              scrim.withValues(alpha: 0.16),
+                              scrim.withValues(alpha: 0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ] else ...[
                   Positioned(
                     top: 0,

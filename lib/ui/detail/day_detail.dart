@@ -4,7 +4,6 @@ import '../../data/event_repository.dart';
 import '../../domain/date_math.dart';
 import '../../domain/day_event.dart';
 import '../../domain/event_occurrence.dart';
-import '../../domain/lunar_dates.dart';
 import '../../domain/widget_background.dart';
 import '../app_theme.dart';
 import '../editor/event_editor.dart';
@@ -151,6 +150,13 @@ class DayDetailView extends StatelessWidget {
         selectedFormat?.label ??
         '跟随默认 · ${repository.defaultFormat?.label ?? automaticFormatLabel}';
     final pinned = repository.pinnedId == event?.id;
+    final currentHomeCard = annual ? repository.pinnedId == null : pinned;
+    final pinActionLabel = annual
+        ? '设为主卡'
+        : pinned
+        ? '恢复年度主卡'
+        : '设为主卡';
+    final showPinAction = !annual || repository.pinnedId != null;
     void openPreview() => showWidgetPreview(
       context,
       repository: repository,
@@ -201,12 +207,14 @@ class DayDetailView extends StatelessWidget {
                 DayCard.annual(
                   progress: progress!,
                   background: repository.detailBackground,
+                  badgeLabel: currentHomeCard ? '当前主卡' : null,
                 )
               else
                 DayCard.event(
                   event: event!,
                   occurrence: occurrence!,
                   background: repository.detailBackground,
+                  badgeLabel: currentHomeCard ? '当前主卡' : null,
                 ),
               const SizedBox(height: 24),
               _FactSection(
@@ -221,49 +229,60 @@ class DayDetailView extends StatelessWidget {
                 spacing: 9,
                 runSpacing: 9,
                 children: [
-                  FilledButton.icon(
-                    onPressed: onCompact ?? openPreview,
-                    icon: Icon(
-                      onCompact != null
-                          ? Icons.picture_in_picture_alt_rounded
-                          : Icons.widgets_outlined,
-                      size: 18,
+                  if (onCompact != null)
+                    FilledButton.icon(
+                      onPressed: onCompact,
+                      icon: const Icon(
+                        Icons.picture_in_picture_alt_rounded,
+                        size: 18,
+                      ),
+                      label: const Text('打开置顶小窗'),
+                    )
+                  else
+                    FilledButton.icon(
+                      onPressed: annual
+                          ? () => changeStoredCountdownFormat(
+                              context,
+                              repository: repository,
+                              today: today,
+                              annual: true,
+                            )
+                          : () => _edit(context),
+                      icon: Icon(
+                        annual ? Icons.tune_rounded : Icons.edit_outlined,
+                        size: 18,
+                      ),
+                      label: Text(annual ? '年度进度格式' : '编辑'),
                     ),
-                    label: Text(onCompact != null ? '打开置顶小窗' : '小组件预览'),
-                  ),
                   if (onCompact != null)
                     OutlinedButton.icon(
                       onPressed: openPreview,
                       icon: const Icon(Icons.photo_outlined, size: 17),
                       label: const Text('小窗背景'),
                     ),
-                  if (annual)
-                    OutlinedButton.icon(
-                      onPressed: () => changeStoredCountdownFormat(
-                        context,
-                        repository: repository,
-                        today: today,
-                        annual: true,
-                      ),
-                      icon: const Icon(Icons.tune_rounded, size: 17),
-                      label: const Text('年度进度格式'),
-                    )
-                  else
+                  if (onCompact != null && !annual)
                     OutlinedButton.icon(
                       onPressed: () => _edit(context),
                       icon: const Icon(Icons.edit_outlined, size: 17),
                       label: const Text('编辑'),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: annual && pinned
-                        ? null
-                        : () => _togglePinned(context, pinned),
-                    icon: Icon(
-                      pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
-                      size: 17,
+                  if (showPinAction)
+                    OutlinedButton.icon(
+                      onPressed: () => _togglePinned(context, pinned),
+                      icon: Icon(
+                        pinned && !annual
+                            ? Icons.push_pin_rounded
+                            : Icons.push_pin_outlined,
+                        size: 17,
+                      ),
+                      label: Text(pinActionLabel),
                     ),
-                    label: Text(pinned ? (annual ? '当前主卡' : '恢复年度主卡') : '设为主卡'),
-                  ),
+                  if (onCompact == null)
+                    OutlinedButton.icon(
+                      onPressed: openPreview,
+                      icon: const Icon(Icons.widgets_outlined, size: 17),
+                      label: const Text('小组件预览'),
+                    ),
                 ],
               ),
               if (!annual) ...[
@@ -393,16 +412,11 @@ class _FactSection extends StatelessWidget {
     } else {
       final current = event!;
       final result = occurrence!;
+      if (current.isLunar) {
+        facts.add(('农历', '${current.lunarYear} 年 ${lunarRuleNote(current)}'));
+      }
       if (current.type == DayEventType.anniversary) {
         if (current.isLunar) {
-          facts.add((
-            '农历',
-            lunarDateLabel(
-              month: current.lunarMonth ?? 1,
-              day: current.lunarDay ?? 1,
-              leap: current.lunarLeap,
-            ),
-          ));
           facts.add(('重复', '每年同一农历日期'));
           facts.add(('闰月规则', '没有同名闰月时按普通月过'));
           facts.add(('小月规则', '当月没有三十时按廿九过'));
@@ -416,14 +430,21 @@ class _FactSection extends StatelessWidget {
           ));
         }
         facts.add(('下一次', formatChineseDate(result.targetDate)));
-        facts.add((
-          current.anniversaryKind == AnniversaryKind.birthday ? '年龄' : '周年',
-          result.note,
-        ));
+        if (current.anniversaryKind != AnniversaryKind.yearly) {
+          facts.add((
+            current.anniversaryKind == AnniversaryKind.birthday ? '年龄' : '周年',
+            result.note,
+          ));
+        }
       } else if (current.type == DayEventType.monthly) {
-        facts.add(('起始日期', formatChineseDate(current.date!)));
+        if (!current.isLunar) {
+          facts.add(('起始日期', formatChineseDate(current.date!)));
+        }
         facts.add(('重复', result.note));
-        if (current.date!.day > 28) {
+        if (current.isLunar) {
+          facts.add(('闰月规则', '闰月也重复'));
+          if (current.lunarDay == 30) facts.add(('小月规则', '小月按廿九过'));
+        } else if (current.date!.day > 28) {
           facts.add(('短月规则', '当月没有这一天时，按月末计算'));
         }
         facts.add(('下一次', formatChineseDate(result.targetDate)));

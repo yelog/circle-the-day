@@ -182,11 +182,13 @@ private fun anniversaryContent(config: WidgetConfig, today: CalendarDate): Widge
 }
 
 private fun lunarContent(config: WidgetConfig, today: CalendarDate): WidgetContent {
+    val monthly = config.monthly
+    val kindLabel = if (monthly) "农历每月" else "农历"
     val target = config.dates.firstOrNull { it >= today }
         ?: return WidgetContent(
-            kindLabel = "农历",
+            kindLabel = kindLabel,
             title = config.title,
-            eyebrow = "农历日期已用完",
+            eyebrow = if (monthly) "农历每月已用完" else "农历日期已用完",
             value = "打开圈个日子",
             unit = "",
             footerDate = "",
@@ -195,9 +197,9 @@ private fun lunarContent(config: WidgetConfig, today: CalendarDate): WidgetConte
         )
     val delta = daysBetween(today, target)
     return eventContent(
-        kindLabel = "农历",
+        kindLabel = kindLabel,
         title = config.title,
-        eyebrow = if (delta == 0) "农历 · 就是" else "农历 · 还有",
+        eyebrow = if (delta == 0) "$kindLabel · 就是" else "$kindLabel · 还有",
         duration =
             formatDuration(
                 from = today,
@@ -205,7 +207,7 @@ private fun lunarContent(config: WidgetConfig, today: CalendarDate): WidgetConte
                 format = config.format,
             ),
         footerDate = target.chineseLabel(),
-        footerNote = "农历",
+        footerNote = kindLabel,
         valueSizeSp = if (delta == 0) 32f else 40f,
     )
 }

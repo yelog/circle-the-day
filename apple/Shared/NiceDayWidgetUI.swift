@@ -506,21 +506,19 @@ private struct WidgetAgendaPaper: View {
 
     @ViewBuilder private func compactMetric(_ item: WidgetAgendaItem,
                                             layout: WidgetCompactAgendaLayout) -> some View {
-        let label = metricText(item, numberSize: layout.numberSize, captionSize: layout.captionSize,
-                               trailingDirection: !layout.usesLargeType)
+        let label = metricText(item, numberSize: layout.numberSize, captionSize: layout.captionSize)
         if item.metric.amounts.count == 2 && !layout.usesLargeType {
             let splitSize = min(layout.numberSize, floor(layout.rowHeight * 0.40))
             let splitLabel = metricText(item, numberSize: splitSize,
                                         captionSize: min(layout.captionSize, splitSize * 0.7),
-                                        separator: "\n", trailingDirection: true)
+                                        separator: "\n")
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
                 .minimumScaleFactor(0.72)
             if #available(iOS 16.0, macOS 13.0, *) {
                 ViewThatFits(in: .horizontal) {
                     label.lineLimit(1).fixedSize()
-                    metricText(item, numberSize: layout.numberSize * 0.84, captionSize: layout.captionSize,
-                               trailingDirection: true)
+                    metricText(item, numberSize: layout.numberSize * 0.84, captionSize: layout.captionSize)
                         .lineLimit(1).fixedSize()
                     splitLabel
                 }
@@ -617,8 +615,7 @@ private struct WidgetAgendaPaper: View {
     }
 
     private func metricText(_ item: WidgetAgendaItem, numberSize: CGFloat, captionSize: CGFloat,
-                            includeDirection: Bool = false, separator: String = "  ",
-                            trailingDirection: Bool = false) -> Text {
+                            includeDirection: Bool = false, separator: String = "  ") -> Text {
         let unitFont = Font.system(size: captionSize, weight: .medium)
         var label = AttributedString()
         if includeDirection, let direction = item.direction {
@@ -641,12 +638,6 @@ private struct WidgetAgendaPaper: View {
             unit.font = unitFont
             label.append(number)
             label.append(unit)
-        }
-        if trailingDirection, !item.isToday {
-            var suffix = AttributedString(item.isPast ? "前" : "后")
-            suffix.font = unitFont
-            suffix.foregroundColor = secondary
-            label.append(suffix)
         }
         return Text(label)
     }

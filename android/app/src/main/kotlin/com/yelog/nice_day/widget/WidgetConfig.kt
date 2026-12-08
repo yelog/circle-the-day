@@ -43,6 +43,7 @@ internal data class WidgetConfig(
     val dates: List<CalendarDate>,
     val format: WidgetFormat = WidgetFormat.AUTOMATIC,
     val id: String? = null,
+    val monthly: Boolean = false,
 ) {
     companion object {
         fun parse(raw: String): WidgetConfig = parseObject(JSONObject(raw))
@@ -80,7 +81,15 @@ internal data class WidgetConfig(
                             add(CalendarDate.parse(array.getString(index)))
                         }
                     }.sorted().distinct()
-                return WidgetConfig(kind, title, null, dates, format, id)
+                return WidgetConfig(
+                    kind,
+                    title,
+                    null,
+                    dates,
+                    format,
+                    id,
+                    monthly = json.optBoolean("monthly", false),
+                )
             }
 
             if (json.isNull("date")) {

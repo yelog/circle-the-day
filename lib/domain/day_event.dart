@@ -1,10 +1,11 @@
 import 'package:flutter/foundation.dart';
 
 import 'countdown_format.dart';
+import 'lunar_dates.dart';
 
 enum DayEventType { countdown, dueDate, anniversary, monthly }
 
-enum AnniversaryKind { birthday, milestone }
+enum AnniversaryKind { birthday, milestone, yearly }
 
 enum CalendarSystem { solar, lunar }
 
@@ -43,6 +44,19 @@ class DayEvent {
   bool get isLunar => calendar == CalendarSystem.lunar;
 
   bool get repeatsAnnually => type == DayEventType.anniversary;
+
+  DateTime? get actualSolarDate {
+    if (!isLunar) {
+      return date;
+    }
+    final year = lunarYear;
+    final month = lunarMonth;
+    final day = lunarDay;
+    if (year != null && month != null && day != null) {
+      return lunarToSolarDate(year, month, day, leap: lunarLeap);
+    }
+    return date;
+  }
 
   Map<String, Object?> toJson() => {
     'id': id,
@@ -86,10 +100,8 @@ class DayEvent {
       lunarLeap: json['lunarLeap'] as bool? ?? false,
       format: CountdownFormat.fromJson(json['format']),
     );
-    final lunar = event.isLunar;
-    final validDate = lunar
-        ? event.repeatsAnnually &&
-              (event.lunarYear ?? 0) >= 1900 &&
+    final validDate = event.isLunar
+        ? (event.lunarYear ?? 0) >= 1900 &&
               (event.lunarYear ?? 0) <= 2200 &&
               (event.lunarMonth ?? 0) >= 1 &&
               (event.lunarMonth ?? 0) <= 12 &&
