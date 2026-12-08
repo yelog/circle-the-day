@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_paper">#F5F0E4</color>
+    <color name="widget_ink">#252720</color>
+    <color name="widget_muted_ink">#67675B</color>
+    <color name="widget_faint_ink">#69695E</color>
+    <color name="widget_rule">#D8D2C1</color>
+    <color name="widget_accent">#AE4730</color>
+    <color name="widget_accent_soft">#F0D8CE</color>
+    <color name="agenda_widget_paper">#F5F0E4</color>
+    <color name="agenda_widget_ink">#252720</color>
+    <color name="agenda_widget_muted">#67675B</color>
+    <color name="agenda_widget_faint">#69695E</color>
+    <color name="agenda_widget_rule">#D8D2C1</color>
+    <color name="agenda_widget_accent">#AE4730</color>
+</resources>

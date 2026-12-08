@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_paper" />
+            <stroke
+                android:width="1dp"
+                android:color="@color/agenda_widget_rule" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="130dp"
+        android:left="16dp"
+        android:right="116dp"
+        android:top="24dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_accent" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="118dp"
+        android:left="16dp"
+        android:right="142dp"
+        android:top="38dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_accent" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="132dp"
+        android:left="158dp"
+        android:right="22dp"
+        android:top="22dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_accent" />
+            <corners android:radius="3dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="84dp"
+        android:left="16dp"
+        android:right="122dp"
+        android:top="70dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_ink" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="72dp"
+        android:left="16dp"
+        android:right="138dp"
+        android:top="84dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_muted" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="86dp"
+        android:left="152dp"
+        android:right="18dp"
+        android:top="68dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_ink" />
+            <corners android:radius="3dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="38dp"
+        android:left="16dp"
+        android:right="128dp"
+        android:top="116dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_ink" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="26dp"
+        android:left="16dp"
+        android:right="146dp"
+        android:top="130dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_muted" />
+            <corners android:radius="2dp" />
+        </shape>
+    </item>
+    <item
+        android:bottom="40dp"
+        android:left="164dp"
+        android:right="24dp"
+        android:top="114dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/agenda_widget_ink" />
+            <corners android:radius="3dp" />
+        </shape>
+    </item>
+</layer-list>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">圈个日子</string>
+    <string name="widget_name">圈个日子 · 主卡</string>
+    <string name="widget_description">把重要的日子留在眼前</string>
+    <string name="agenda_widget_name">圈个日子 · 清单</string>
+    <string name="agenda_widget_description">按时间查看保存的日子</string>
+    <string name="agenda_widget_title">日子</string>
+    <string name="agenda_widget_count">共 %1$d 项</string>
+    <string name="agenda_widget_overflow">另 %1$d 项</string>
+    <string name="agenda_widget_today">今天</string>
+    <string name="agenda_widget_empty_title">还没有日子</string>
+    <string name="agenda_widget_empty_subtitle">打开圈个日子，添加一个日子</string>
+    <string name="agenda_widget_saved_count">已保存 %1$d 个日子</string>
+    <string name="agenda_widget_date_filter">长按组件，重新选择要显示的日子</string>
+    <string name="agenda_widget_year_remaining">今年还剩 %1$d 天</string>
+    <string name="agenda_widget_year_remaining_formatted">今年还剩 %1$s</string>
+    <string name="agenda_widget_accessibility">日子，共 %1$d 项，%2$s</string>
+    <string name="agenda_widget_accessibility_empty">日子，%1$s，%2$s</string>
+    <string name="widget_config_label">圈个日子组件设置</string>
+    <string name="widget_config_main_title">主卡显示</string>
+    <string name="widget_config_agenda_title">清单显示</string>
+    <string name="widget_config_main_help">选择一个日子，或跟随首页当前的主卡。</string>
+    <string name="widget_config_agenda_help">选择要放进清单的日子，过去和未来的日子都可以选。</string>
+    <string name="widget_config_follow_home">跟随首页（未置顶时显示年度进度）</string>
+    <string name="widget_config_all_dates">全部日子</string>
+    <string name="widget_config_all_dates_help">默认显示全部；取消后直接勾选要显示的日子。一个都不勾时保存会恢复全部。</string>
+    <string name="widget_config_no_dates">还没有可选的日子，请先打开圈个日子添加。</string>
+    <string name="widget_config_save">完成</string>
+    <string name="widget_config_cancel">取消</string>
+    <string name="widget_config_save_failed">保存失败，请重试。</string>
+</resources>

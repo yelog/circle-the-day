@@ -1,0 +1,15 @@
+#include "../../macos/Flutter/ephemeral/Flutter-Generated.xcconfig"
+
+APPLICATION_EXTENSION_API_ONLY = YES
+CODE_SIGN_ENTITLEMENTS = ../apple/macOS/NiceDayWidget.entitlements
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM = 4MF263RHY3
+MACOSX_DEPLOYMENT_TARGET = 12.0
+INFOPLIST_FILE = ../apple/macOS/Info.plist
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks @executable_path/../../../../Frameworks
+MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
+CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)
+PRODUCT_BUNDLE_IDENTIFIER = com.yelog.niceDay.WidgetExtension
+PRODUCT_NAME = $(TARGET_NAME)
+SKIP_INSTALL = YES
+SWIFT_VERSION = 5.0

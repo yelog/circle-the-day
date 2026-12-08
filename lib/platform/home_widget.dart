@@ -1,0 +1,173 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+import '../domain/countdown_format.dart';
+import '../domain/date_math.dart';
+import '../domain/day_event.dart';
+import '../domain/lunar_dates.dart';
+import '../domain/widget_background.dart';
+
+bool get hasSystemWidget =>
+    !kIsWeb &&
+    const {
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }.contains(defaultTargetPlatform);
+
+typedef _WidgetDates = ({
+  List<DayEvent> events,
+  String? pinnedId,
+  DateTime today,
+});
+
+String widgetPayload(
+  ({List<DayEvent> events, String? pinnedId, DateTime today}) input, {
+  WidgetBackground background = WidgetBackground.paper,
+  CountdownFormat? defaultFormat,
+  CountdownFormat? yearFormatOverride,
+}) => _encodeSnapshot((
+  dates: input,
+  background: background.toJson(),
+  defaultFormat: defaultFormat,
+  yearFormat: yearFormatOverride ?? defaultFormat,
+));
+
+String _encodeSnapshot(
+  ({
+    _WidgetDates dates,
+    Map<String, Object>? background,
+    CountdownFormat? defaultFormat,
+    CountdownFormat? yearFormat,
+  })
+  request,
+) {
+  final input = request.dates;
+  Map<String, Object?> main = {'kind': 'year'};
+  final agenda = <Map<String, Object?>>[];
+  for (final event in input.events) {
+    final entry = _encodeEvent(event, input.today);
+    final format = event.format ?? request.defaultFormat;
+    if (format != null) entry['format'] = format.name;
+    if (event.id == input.pinnedId) main = entry;
+    agenda.add(entry);
+  }
+  return jsonEncode({
+    'version': 2,
+    'main': main,
+    'agenda': agenda,
+    if (request.yearFormat != null) 'yearFormat': request.yearFormat!.name,
+    if (request.background != null) 'background': request.background,
+  });
+}
+
+Map<String, Object?> _encodeEvent(DayEvent event, DateTime today) {
+  if (event.isLunar) {
+    var from = DateTime(today.year, today.month, today.day - 2);
+    final dates = <String>[];
+    var futureCount = 0;
+    while (futureCount < 32) {
+      final next = nextLunarOccurrence(
+        startYear: event.lunarYear!,
+        month: event.lunarMonth!,
+        day: event.lunarDay!,
+        preferLeap: event.lunarLeap,
+        today: from,
+      );
+      if (next == null) break;
+      final date = next.date;
+      dates.add(formatIsoDate(date));
+      if (daysBetween(today, date) >= 0) futureCount++;
+      from = DateTime(date.year, date.month, date.day + 1);
+    }
+    return {
+      'id': event.id,
+      'kind': 'lunar',
+      'title': event.title,
+      'dates': dates,
+    };
+  }
+  return {
+    'id': event.id,
+    'kind': event.type == DayEventType.dueDate ? 'due' : event.type.name,
+    'title': event.title,
+    'date': formatIsoDate(event.date!),
+  };
+}
+
+class HomeWidgetPublisher {
+  static const _channel = MethodChannel('nice_day/widget');
+  ({
+    List<DayEvent> events,
+    String? pinnedId,
+    int lunarDay,
+    WidgetBackground background,
+    CountdownFormat? defaultFormat,
+    CountdownFormat? yearFormat,
+  })?
+  _requested;
+
+  Future<void> update(
+    List<DayEvent> events,
+    String? pinnedId,
+    DateTime today, {
+    WidgetBackground background = WidgetBackground.paper,
+    CountdownFormat? defaultFormat,
+    CountdownFormat? yearFormatOverride,
+  }) async {
+    if (!hasSystemWidget) return;
+    final hasLunar = events.any((event) => event.isLunar);
+    final lunarDay = hasLunar ? daySerial(today) : 0;
+    final previous = _requested;
+    final yearFormat = yearFormatOverride ?? defaultFormat;
+    if (previous != null &&
+        previous.pinnedId == pinnedId &&
+        previous.defaultFormat == defaultFormat &&
+        previous.yearFormat == yearFormat &&
+        previous.background == background &&
+        previous.lunarDay == lunarDay &&
+        listEquals(previous.events, events)) {
+      return;
+    }
+    final request = (
+      events: List<DayEvent>.unmodifiable(events),
+      pinnedId: pinnedId,
+      lunarDay: lunarDay,
+      background: background,
+      defaultFormat: defaultFormat,
+      yearFormat: yearFormat,
+    );
+    _requested = request;
+    try {
+      final dates = (events: request.events, pinnedId: pinnedId, today: today);
+      final input = (
+        dates: dates,
+        background: background.toJson(),
+        defaultFormat: defaultFormat,
+        yearFormat: yearFormat,
+      );
+      final payload = hasLunar
+          ? await compute(_encodeSnapshot, input)
+          : _encodeSnapshot(input);
+      Uint8List? image = background.photoBytes;
+      if (background.assetPath case final path?) {
+        image = Uint8List.sublistView(await rootBundle.load(path));
+      }
+      if (_requested == request) {
+        await _channel.invokeMethod<void>(
+          'update',
+          image == null ? payload : {'json': payload, 'image': image},
+        );
+      }
+    } on PlatformException {
+      if (_requested == request) _requested = null;
+    } on MissingPluginException {
+      if (_requested == request) _requested = null;
+    } catch (_) {
+      if (_requested == request) _requested = null;
+      rethrow;
+    }
+  }
+}
