@@ -8,6 +8,7 @@ internal enum class WidgetKind(val wireName: String) {
     COUNTDOWN("countdown"),
     DUE("due"),
     ANNIVERSARY("anniversary"),
+    MONTHLY("monthly"),
     LUNAR("lunar"),
     ;
 
@@ -63,6 +64,7 @@ internal data class WidgetConfig(
                         WidgetKind.COUNTDOWN -> "倒数日子"
                         WidgetKind.DUE -> "预产期"
                         WidgetKind.ANNIVERSARY -> "纪念日"
+                        WidgetKind.MONTHLY -> "每月重复"
                         WidgetKind.LUNAR -> "农历日子"
                         WidgetKind.YEAR -> ""
                     }

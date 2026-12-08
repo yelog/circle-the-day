@@ -56,7 +56,27 @@ internal class WidgetAppearance private constructor(
         tone?.let { backgroundScrimColor(it, scrim) } ?: 0
 
     companion object {
-        fun resolve(context: Context, state: WidgetState): WidgetAppearance {
+        fun resolve(
+            context: Context,
+            state: WidgetState,
+            background: WidgetInstanceBackground? = null,
+            appWidgetId: Int = 0,
+        ): WidgetAppearance =
+            when (background) {
+                null -> resolveFollowMain(context, state)
+                WidgetInstanceBackground.Paper -> forPaper(context)
+                is WidgetInstanceBackground.Image ->
+                    resolveImage(
+                        context = context,
+                        background = background.background,
+                        appWidgetId = appWidgetId,
+                    )
+            }
+
+        private fun resolveFollowMain(
+            context: Context,
+            state: WidgetState,
+        ): WidgetAppearance {
             val background = state.background
             if (background != null) {
                 val image =
@@ -73,13 +93,63 @@ internal class WidgetAppearance private constructor(
                 }
             }
 
-            return WidgetAppearance(
+            if (state.main == null) {
+                val moon = WidgetBackground.fromPreset(WidgetBackgroundPreset.MOON)
+                val image =
+                    runCatching {
+                        WidgetBackgroundImage.loadPresetForWidget(context, moon.id)
+                    }.getOrNull()
+                if (image != null) {
+                    return WidgetAppearance(
+                        image = image,
+                        palette = WidgetPalette.forImage(moon.tone),
+                        tone = moon.tone,
+                        scrim = moon.scrim,
+                    )
+                }
+            }
+
+            return forPaper(context)
+        }
+
+        private fun resolveImage(
+            context: Context,
+            background: WidgetBackground,
+            appWidgetId: Int,
+        ): WidgetAppearance {
+            val image =
+                runCatching {
+                    if (WidgetBackground.isPresetId(background.id)) {
+                        WidgetBackgroundImage.loadPresetForWidget(
+                            context,
+                            background.id,
+                        )
+                    } else {
+                        WidgetInstanceStore.loadBackgroundBitmap(
+                            context = context,
+                            appWidgetId = appWidgetId,
+                            id = background.id,
+                        )
+                    }
+                }.getOrNull()
+            if (image != null) {
+                return WidgetAppearance(
+                    image = image,
+                    palette = WidgetPalette.forImage(background.tone),
+                    tone = background.tone,
+                    scrim = background.scrim,
+                )
+            }
+            return forPaper(context)
+        }
+
+        private fun forPaper(context: Context): WidgetAppearance =
+            WidgetAppearance(
                 image = null,
                 palette = WidgetPalette.forPaper(context),
                 tone = null,
                 scrim = 0,
             )
-        }
     }
 }
 

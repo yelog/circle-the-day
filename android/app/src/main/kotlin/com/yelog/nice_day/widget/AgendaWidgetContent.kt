@@ -542,6 +542,9 @@ private fun occurrence(
         WidgetKind.ANNIVERSARY ->
             config.date?.let { nextAnniversary(it, today) }
 
+        WidgetKind.MONTHLY ->
+            config.date?.let { nextMonthlyDate(it, today) }
+
         WidgetKind.LUNAR ->
             config.dates.firstOrNull { it >= today } ?: config.dates.lastOrNull()
 

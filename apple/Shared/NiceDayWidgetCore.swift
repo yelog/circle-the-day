@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -18,9 +19,27 @@ struct NiceDayWidgetBackground: Decodable, Equatable {
     let tone: Tone
     let scrim: Int
 
-    private static let presetIDs: Set<String> = ["mist", "coast", "dune", "moon"]
+    private struct Preset {
+        let tone: Tone
+        let scrim: Int
+    }
+
+    private static let presets: [String: Preset] = [
+        "mist": Preset(tone: .light, scrim: 104),
+        "coast": Preset(tone: .light, scrim: 74),
+        "dune": Preset(tone: .light, scrim: 77),
+        "moon": Preset(tone: .dark, scrim: 65),
+    ]
+    private static let presetIDs = Set(presets.keys)
+    static let photoScrim = 96
 
     private enum Keys: String, CodingKey { case id, tone, scrim }
+
+    init(id: String, tone: Tone, scrim: Int) {
+        self.id = id
+        self.tone = tone
+        self.scrim = scrim
+    }
 
     init(from decoder: Decoder) throws {
         let fields = try decoder.container(keyedBy: Keys.self)
@@ -40,6 +59,19 @@ struct NiceDayWidgetBackground: Decodable, Equatable {
 
     static func isValidID(_ id: String) -> Bool {
         presetIDs.contains(id) || isPhotoID(id)
+    }
+
+    static func isPresetID(_ id: String) -> Bool {
+        presetIDs.contains(id)
+    }
+
+    static func preset(_ id: String) -> Self? {
+        guard let preset = presets[id] else { return nil }
+        return Self(id: id, tone: preset.tone, scrim: preset.scrim)
+    }
+
+    static func photoID(for data: Data) -> String {
+        "photo-" + SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
     private static func isPhotoID(_ id: String) -> Bool {
@@ -64,8 +96,96 @@ struct NiceDayWidgetArtwork {
 struct NiceDayWidgetSnapshot {
     let document: NiceDayWidgetDocument
     let artwork: NiceDayWidgetArtwork?
+    let hasStoredDocument: Bool
 
-    static let empty = NiceDayWidgetSnapshot(document: .year, artwork: nil)
+    init(document: NiceDayWidgetDocument,
+         artwork: NiceDayWidgetArtwork?,
+         hasStoredDocument: Bool = true) {
+        self.document = document
+        self.artwork = artwork
+        self.hasStoredDocument = hasStoredDocument
+    }
+
+    static let empty = NiceDayWidgetSnapshot(
+        document: .year,
+        artwork: nil,
+        hasStoredDocument: false
+    )
+}
+
+enum NiceDayWidgetBackgroundSelection: String, CaseIterable, Equatable {
+    case follow
+    case paper
+    case mist
+    case coast
+    case dune
+    case moon
+    case photo
+
+    var presetID: String? {
+        switch self {
+        case .mist, .coast, .dune, .moon:
+            return rawValue
+        case .follow, .paper, .photo:
+            return nil
+        }
+    }
+}
+
+enum NiceDayWidgetBackgroundResolver {
+    static func artwork(
+        for selection: NiceDayWidgetBackgroundSelection,
+        photoData: Data?,
+        snapshot: NiceDayWidgetSnapshot,
+        presetImage: (String) -> CGImage? = {
+            NiceDayWidgetStore.presetImage(for: $0)
+        },
+        photoArtwork: (Data) -> NiceDayWidgetArtwork? = {
+            NiceDayWidgetStore.photoArtwork(from: $0)
+        }
+    ) -> NiceDayWidgetArtwork? {
+        switch selection {
+        case .follow:
+            return followArtwork(snapshot: snapshot, presetImage: presetImage)
+        case .paper:
+            return nil
+        case .photo:
+            guard let photoData, let artwork = photoArtwork(photoData) else {
+                return followArtwork(snapshot: snapshot, presetImage: presetImage)
+            }
+            return artwork
+        case .mist, .coast, .dune, .moon:
+            guard let id = selection.presetID,
+                  let background = NiceDayWidgetBackground.preset(id),
+                  let image = presetImage(id)
+            else {
+                return followArtwork(snapshot: snapshot, presetImage: presetImage)
+            }
+            return NiceDayWidgetArtwork(background: background, image: image)
+        }
+    }
+
+    private static func followArtwork(
+        snapshot: NiceDayWidgetSnapshot,
+        presetImage: (String) -> CGImage?
+    ) -> NiceDayWidgetArtwork? {
+        if let artwork = snapshot.artwork { return artwork }
+        if !snapshot.hasStoredDocument {
+            guard let background = NiceDayWidgetBackground.preset("moon"),
+                  let image = presetImage("moon")
+            else {
+                return nil
+            }
+            return NiceDayWidgetArtwork(background: background, image: image)
+        }
+        guard let background = snapshot.document.background,
+              NiceDayWidgetBackground.isPresetID(background.id),
+              let image = presetImage(background.id)
+        else {
+            return nil
+        }
+        return NiceDayWidgetArtwork(background: background, image: image)
+    }
 }
 
 enum WidgetCountFormat: Equatable {
@@ -94,9 +214,10 @@ enum NiceDayWidgetPayload: Decodable {
     case countdown(String, WidgetDay, WidgetCountFormat = .automatic)
     case due(String, WidgetDay, WidgetCountFormat = .automatic)
     case anniversary(String, WidgetDay, WidgetCountFormat = .automatic)
+    case monthly(String, WidgetDay, WidgetCountFormat = .automatic)
     case lunar(String, [WidgetDay], WidgetCountFormat = .automatic)
 
-    private enum Kind: String, Decodable { case year, countdown, due, anniversary, lunar }
+    private enum Kind: String, Decodable { case year, countdown, due, anniversary, monthly, lunar }
     private enum Keys: CodingKey { case kind, title, date, dates, format }
 
     var isYear: Bool {
@@ -111,6 +232,7 @@ enum NiceDayWidgetPayload: Decodable {
         case let .countdown(title, _, _),
              let .due(title, _, _),
              let .anniversary(title, _, _),
+             let .monthly(title, _, _),
              let .lunar(title, _, _):
             return title
         }
@@ -124,6 +246,8 @@ enum NiceDayWidgetPayload: Decodable {
             return date.label
         case let .anniversary(_, date, _):
             return "\(date.label) · 每年"
+        case let .monthly(_, date, _):
+            return "每月 \(date.day) 日"
         case let .lunar(_, dates, _):
             let today = WidgetDay(localDate: Date(), in: .current)
             guard let next = dates.first(where: { $0 >= today }) else { return "农历 · 每年" }
@@ -165,6 +289,8 @@ enum NiceDayWidgetPayload: Decodable {
                 try fields.decode(WidgetDay.self, forKey: .date),
                 format
             )
+        case .monthly:
+            self = .monthly(title, try fields.decode(WidgetDay.self, forKey: .date), format)
         case .lunar:
             self = .lunar(
                 title,
@@ -204,6 +330,10 @@ enum NiceDayWidgetPayload: Decodable {
                 today: today,
                 format: format
             )
+        case let .monthly(title, start, format):
+            return .event(title, label: "每月 \(start.day) 日",
+                          target: nextMonthlyDate(from: start, onOrAfter: today),
+                          today: today, format: format)
         case let .lunar(title, dates, format):
             guard let target = dates.first(where: { $0 >= today }) else {
                 return WidgetCard(title: title, lead: "农历纪念日", metric: .update,
@@ -245,6 +375,9 @@ enum NiceDayWidgetPayload: Decodable {
                 today: today,
                 format: format
             )
+        case let .monthly(title, start, format):
+            return .event(title, target: nextMonthlyDate(from: start, onOrAfter: today),
+                          today: today, format: format)
         case let .lunar(title, dates, format):
             guard let target = dates.filter({ $0 >= today }).min() ?? dates.max() else {
                 return nil
@@ -716,6 +849,13 @@ private func nextAnnualDate(from start: WidgetDay, onOrAfter today: WidgetDay) -
     return target
 }
 
+private func nextMonthlyDate(from start: WidgetDay, onOrAfter today: WidgetDay) -> WidgetDay {
+    guard start < today else { return start }
+    let months = (today.year - start.year) * 12 + today.month - start.month
+    let candidate = start.adding(months: months)
+    return candidate < today ? start.adding(months: months + 1) : candidate
+}
+
 enum WidgetStoreError: Error {
     case invalidPayload
     case invalidImage
@@ -742,7 +882,9 @@ enum NiceDayWidgetStore {
     static let agendaWidgetKind = "NiceDayAgendaWidget"
     static let widgetKinds = [widgetKind, agendaWidgetKind]
     static let maximumImageBytes = 5 * 1024 * 1024
+    static let maximumPickedImageBytes = 32 * 1024 * 1024
     static let maximumImageDimension = 1024
+    static let presetFolderName = "Backgrounds"
 
     private static let updateLock = NSLock()
 
@@ -849,9 +991,7 @@ enum NiceDayWidgetStore {
 
     static func load(from url: URL) -> NiceDayWidgetDocument {
         guard let data = try? Data(contentsOf: url) else { return .year }
-        let decoder = JSONDecoder()
-        decoder.userInfo[.allowsInvalidWidgetBackground] = true
-        return (try? decoder.decode(NiceDayWidgetDocument.self, from: data)) ?? .year
+        return decodeDocument(data) ?? .year
     }
 
     static func snapshot() -> NiceDayWidgetSnapshot {
@@ -865,7 +1005,11 @@ enum NiceDayWidgetStore {
 
     static func snapshot(from url: URL,
                          imageDecoder: (Data) -> CGImage?) -> NiceDayWidgetSnapshot {
-        let document = load(from: url)
+        guard let data = try? Data(contentsOf: url),
+              let document = decodeDocument(data)
+        else {
+            return .empty
+        }
         guard let background = document.background else {
             return NiceDayWidgetSnapshot(document: document, artwork: nil)
         }
@@ -882,10 +1026,51 @@ enum NiceDayWidgetStore {
         )
     }
 
+    private static func decodeDocument(_ data: Data) -> NiceDayWidgetDocument? {
+        let decoder = JSONDecoder()
+        decoder.userInfo[.allowsInvalidWidgetBackground] = true
+        return try? decoder.decode(NiceDayWidgetDocument.self, from: data)
+    }
+
     static func validateImage(_ data: Data) throws {
         guard decodeImage(data) != nil else {
             throw WidgetStoreError.invalidImage
         }
+    }
+
+    static func presetImage(for id: String, bundle: Bundle = .main) -> CGImage? {
+        guard NiceDayWidgetBackground.isPresetID(id) else { return nil }
+        let url = bundle.url(
+            forResource: id,
+            withExtension: "jpg",
+            subdirectory: presetFolderName
+        ) ?? bundle.url(forResource: id, withExtension: "jpg")
+        guard let url,
+              let data = try? Data(contentsOf: url, options: .mappedIfSafe),
+              data.count <= maximumImageBytes
+        else {
+            return nil
+        }
+        return decodeImage(data)
+    }
+
+    static func photoArtwork(from data: Data) -> NiceDayWidgetArtwork? {
+        guard !data.isEmpty, data.count <= maximumPickedImageBytes,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              CGImageSourceGetCount(source) > 0,
+              let typeName = CGImageSourceGetType(source) as String?,
+              let type = UTType(typeName),
+              type.conforms(to: .image),
+              let image = thumbnail(from: source, maxPixelSize: maximumImageDimension)
+        else {
+            return nil
+        }
+        let background = NiceDayWidgetBackground(
+            id: NiceDayWidgetBackground.photoID(for: data),
+            tone: tone(for: image),
+            scrim: NiceDayWidgetBackground.photoScrim
+        )
+        return NiceDayWidgetArtwork(background: background, image: image)
     }
 
     private static func decodeImage(_ data: Data) -> CGImage? {
@@ -904,13 +1089,44 @@ enum NiceDayWidgetStore {
         else {
             return nil
         }
+        return thumbnail(from: source, maxPixelSize: maximumImageDimension)
+    }
+
+    private static func thumbnail(from source: CGImageSource,
+                                  maxPixelSize: Int) -> CGImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: maximumImageDimension,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
             kCGImageSourceShouldCacheImmediately: true,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    private static func tone(for image: CGImage) -> NiceDayWidgetBackground.Tone {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue
+            | CGBitmapInfo.byteOrder32Big.rawValue
+        guard let context = CGContext(
+            data: &pixel,
+            width: 1,
+            height: 1,
+            bitsPerComponent: 8,
+            bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: bitmapInfo
+        ) else {
+            return .light
+        }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        context.interpolationQuality = .medium
+        context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let red = Double(pixel[0]) / 255
+        let green = Double(pixel[1]) / 255
+        let blue = Double(pixel[2]) / 255
+        let luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+        return luminance < 0.45 ? .dark : .light
     }
 
     private static func publishImage(from stagedURL: URL, to targetURL: URL,

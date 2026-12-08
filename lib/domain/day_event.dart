@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'countdown_format.dart';
 
-enum DayEventType { countdown, dueDate, anniversary }
+enum DayEventType { countdown, dueDate, anniversary, monthly }
 
 enum AnniversaryKind { birthday, milestone }
 

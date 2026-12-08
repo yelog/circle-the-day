@@ -304,3 +304,10 @@ TextStyle numeralStyle(
     fontFeatures: const [FontFeature.tabularFigures()],
   );
 }
+
+Color modalSurface(BuildContext context) {
+  final palette = AppPalette.of(context);
+  return Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFF15171C)
+      : palette.paper;
+}

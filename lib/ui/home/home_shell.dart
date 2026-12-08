@@ -8,6 +8,7 @@ import '../../data/compact_agenda_selection.dart';
 import '../../data/event_repository.dart';
 import '../../domain/date_math.dart';
 import '../../domain/event_occurrence.dart';
+import '../../domain/widget_background.dart';
 import '../../platform/home_widget.dart';
 import '../app_theme.dart';
 import '../detail/day_detail.dart';
@@ -17,6 +18,7 @@ import '../widgets/compact_agenda_editor.dart';
 import '../widgets/countdown_format_picker.dart';
 import '../widgets/day_card.dart';
 import '../widgets/event_tile.dart';
+import '../widgets/page_background_picker.dart';
 import '../widgets/paper_backdrop.dart';
 
 class HomeShell extends StatefulWidget {
@@ -78,7 +80,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       widget.repository.events,
       widget.repository.pinnedId,
       _today,
-      background: widget.repository.widgetBackground,
+      background: widget.repository.homeBackground,
       defaultFormat: widget.repository.defaultFormat,
       yearFormatOverride: widget.repository.yearFormatOverride,
     ),
@@ -147,11 +149,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           builder: (context, constraints) {
             final wide = constraints.maxWidth >= 900;
             return Scaffold(
-              body: PaperBackdrop(
-                child: SafeArea(
-                  child: wide ? _buildWide(context) : _buildNarrow(context),
-                ),
-              ),
+              body: wide
+                  ? _buildWide(context)
+                  : PaperBackdrop(
+                      background: widget.repository.homeBackground,
+                      child: SafeArea(child: Builder(builder: _buildNarrow)),
+                    ),
             );
           },
         );
@@ -160,33 +163,41 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Widget _buildWide(BuildContext context) {
-    final palette = AppPalette.of(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
+        SizedBox(
           width: 382,
-          decoration: BoxDecoration(
-            color: palette.paperDeep.withValues(alpha: 0.58),
-            border: Border(right: BorderSide(color: palette.rule)),
-          ),
-          child: _Sidebar(
-            repository: widget.repository,
-            today: _today,
-            selectedEventId: _selectedEventId,
-            onSelect: (id) => setState(() => _selectedEventId = id),
-            onAdd: _addEvent,
-            onFormat: _chooseDefaultFormat,
+          child: PaperBackdrop(
+            background: widget.repository.homeBackground,
+            child: SafeArea(
+              right: false,
+              child: _Sidebar(
+                repository: widget.repository,
+                today: _today,
+                selectedEventId: _selectedEventId,
+                onSelect: (id) => setState(() => _selectedEventId = id),
+                onAdd: _addEvent,
+                onFormat: _chooseDefaultFormat,
+              ),
+            ),
           ),
         ),
+        const VerticalDivider(width: 1),
         Expanded(
-          child: DayDetailView(
-            repository: widget.repository,
-            event: widget.repository.eventById(_selectedEventId),
-            today: _today,
-            embedded: true,
-            onCompact: _compactAction(_selectedEventId),
-            onDeleted: () => setState(() => _selectedEventId = null),
+          child: PaperBackdrop(
+            background: widget.repository.detailBackground,
+            child: SafeArea(
+              left: false,
+              child: DayDetailView(
+                repository: widget.repository,
+                event: widget.repository.eventById(_selectedEventId),
+                today: _today,
+                embedded: true,
+                onCompact: _compactAction(_selectedEventId),
+                onDeleted: () => setState(() => _selectedEventId = null),
+              ),
+            ),
           ),
         ),
       ],
@@ -214,6 +225,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           sliver: SliverList.list(
             children: [
               _MobileHeader(
+                repository: widget.repository,
                 today: _today,
                 onAdd: _addEvent,
                 onFormat: _chooseDefaultFormat,
@@ -223,12 +235,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 DayCard.annual(
                   progress: progress,
                   onTap: () => _openDetail(null),
+                  background: widget.repository.homeBackground,
                 )
               else
                 DayCard.event(
                   event: pinned,
                   occurrence: pinnedOccurrence!,
                   onTap: () => _openDetail(pinned.id),
+                  background: widget.repository.homeBackground,
                 ),
               _DateList(
                 repository: widget.repository,
@@ -284,6 +298,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       context,
       today: _today,
       defaultFormat: widget.repository.defaultFormat,
+      background: widget.repository.detailBackground,
       persist: (day) => widget.repository.saveEvent(day, pinIfFirst: true),
     );
     if (event == null) {
@@ -439,11 +454,13 @@ class _CompactDaysState extends State<_CompactDays> {
 
 class _MobileHeader extends StatelessWidget {
   const _MobileHeader({
+    required this.repository,
     required this.today,
     required this.onAdd,
     required this.onFormat,
   });
 
+  final EventRepository repository;
   final DateTime today;
   final VoidCallback onAdd;
   final VoidCallback onFormat;
@@ -486,6 +503,11 @@ class _MobileHeader extends StatelessWidget {
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
+            ),
+            PageBackgroundButton(
+              repository: repository,
+              target: BackgroundTarget.home,
+              today: today,
             ),
             _FormatButton(onPressed: onFormat),
           ],
@@ -586,6 +608,11 @@ class _Sidebar extends StatelessWidget {
                   ),
                 ),
               ),
+              PageBackgroundButton(
+                repository: repository,
+                target: BackgroundTarget.home,
+                today: today,
+              ),
               _FormatButton(onPressed: onFormat),
             ],
           ),
@@ -620,6 +647,7 @@ class _Sidebar extends StatelessWidget {
               progress: progress,
               compact: true,
               onTap: () => onSelect(null),
+              background: repository.homeBackground,
             )
           else
             DayCard.event(
@@ -627,6 +655,7 @@ class _Sidebar extends StatelessWidget {
               occurrence: pinnedOccurrence!,
               compact: true,
               onTap: () => onSelect(pinned.id),
+              background: repository.homeBackground,
             ),
           _DateList(
             repository: repository,

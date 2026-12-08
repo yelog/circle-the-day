@@ -9,10 +9,12 @@ import '../../domain/date_math.dart';
 import '../../domain/day_event.dart';
 import '../../domain/event_occurrence.dart';
 import '../../domain/lunar_dates.dart';
+import '../../domain/widget_background.dart';
 import '../app_theme.dart';
 import '../widgets/countdown_format_picker.dart';
 import '../widgets/day_card.dart';
 import '../widgets/paper_backdrop.dart';
+import 'event_date_picker.dart';
 
 Future<DayEvent?> showEventEditor(
   BuildContext context, {
@@ -20,6 +22,7 @@ Future<DayEvent?> showEventEditor(
   required Future<void> Function(DayEvent) persist,
   DayEvent? event,
   CountdownFormat? defaultFormat,
+  WidgetBackground background = WidgetBackground.paper,
 }) async {
   final size = MediaQuery.sizeOf(context);
   final wide = size.width >= 760;
@@ -31,6 +34,7 @@ Future<DayEvent?> showEventEditor(
           event: event,
           persist: persist,
           defaultFormat: defaultFormat,
+          background: background,
         ),
       ),
     );
@@ -53,6 +57,7 @@ Future<DayEvent?> showEventEditor(
               embedded: true,
               persist: persist,
               defaultFormat: defaultFormat,
+              background: background,
             ),
           ),
         ),
@@ -69,6 +74,7 @@ class EventEditorPage extends StatefulWidget {
     this.event,
     this.defaultFormat,
     this.embedded = false,
+    this.background = WidgetBackground.paper,
   });
 
   final DateTime today;
@@ -76,6 +82,7 @@ class EventEditorPage extends StatefulWidget {
   final DayEvent? event;
   final CountdownFormat? defaultFormat;
   final bool embedded;
+  final WidgetBackground background;
 
   @override
   State<EventEditorPage> createState() => _EventEditorPageState();
@@ -115,9 +122,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
     _lunarLeap = event?.isLunar == true
         ? event!.lunarLeap
         : todayLunar.getMonth() < 0;
-    _titleController = TextEditingController(
-      text: event?.title ?? _defaultTitle(_type),
-    );
+    _titleController = TextEditingController(text: event?.title ?? '');
   }
 
   @override
@@ -126,40 +131,28 @@ class _EventEditorPageState extends State<EventEditorPage> {
     super.dispose();
   }
 
-  String _defaultTitle(DayEventType type) => switch (type) {
-    DayEventType.countdown => '',
-    DayEventType.dueDate => '预产期',
-    DayEventType.anniversary =>
-      _anniversaryKind == AnniversaryKind.birthday ? '生日' : '纪念日',
-  };
-
   void _setType(DayEventType type) {
-    final oldDefault = _defaultTitle(_type);
     setState(() {
-      final shouldReplaceTitle =
-          _titleController.text.trim().isEmpty ||
-          _titleController.text.trim() == oldDefault;
-      _type = type;
+      _type =
+          type == DayEventType.countdown &&
+              widget.event?.type == DayEventType.dueDate
+          ? DayEventType.dueDate
+          : type;
       if (type != DayEventType.anniversary) {
         _calendar = CalendarSystem.solar;
-      }
-      if (shouldReplaceTitle) {
-        _titleController.text = _defaultTitle(type);
       }
       _error = null;
     });
   }
 
   Future<void> _pickSolarDate() async {
-    final selected = await showDatePicker(
+    final selected = await showDialog<DateTime>(
       context: context,
-      initialDate: _solarDate,
-      currentDate: widget.today,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200, 12, 31),
-      helpText: _type == DayEventType.dueDate ? '选择预产日期' : '选择日期',
-      cancelText: '取消',
-      confirmText: '确定',
+      builder: (context) => EventDatePicker(
+        initialDate: _solarDate,
+        today: widget.today,
+        title: _type == DayEventType.dueDate ? '选择预产日期' : '选择日期',
+      ),
     );
     if (selected != null && mounted) {
       setState(() {
@@ -171,9 +164,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
 
   DayEvent _draft() => DayEvent(
     id: _id,
-    title: _titleController.text.trim().isEmpty
-        ? _defaultTitle(_type)
-        : _titleController.text.trim(),
+    title: _titleController.text.trim(),
     type: _type,
     createdAt: _createdAt,
     date: _calendar == CalendarSystem.solar ? _solarDate : null,
@@ -250,11 +241,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
       onTypeChanged: _setType,
       anniversaryKind: _anniversaryKind,
       onAnniversaryKindChanged: (value) {
-        setState(() {
-          final replace = _titleController.text == _defaultTitle(_type);
-          _anniversaryKind = value;
-          if (replace) _titleController.text = _defaultTitle(_type);
-        });
+        setState(() => _anniversaryKind = value);
       },
       calendar: _calendar,
       onCalendarChanged: (value) {
@@ -325,6 +312,7 @@ class _EventEditorPageState extends State<EventEditorPage> {
         event: draft,
         occurrence: occurrence,
         compact: true,
+        background: widget.background,
       ),
       error: _error,
       saving: _saving,
@@ -455,12 +443,14 @@ class _EditorContent extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _SegmentedControl<DayEventType>(
-                      label: '类型',
-                      value: type,
+                      label: '重复',
+                      value: type == DayEventType.dueDate
+                          ? DayEventType.countdown
+                          : type,
                       options: const {
-                        DayEventType.countdown: '倒数日',
-                        DayEventType.dueDate: '预产期',
-                        DayEventType.anniversary: '生日 / 纪念日',
+                        DayEventType.countdown: '不重复',
+                        DayEventType.monthly: '按月重复',
+                        DayEventType.anniversary: '按年重复',
                       },
                       onChanged: onTypeChanged,
                     ),
@@ -482,6 +472,7 @@ class _EditorContent extends StatelessWidget {
                       hint: switch (type) {
                         DayEventType.dueDate => '例如：小满的到来',
                         DayEventType.countdown => '例如：冬日旅行',
+                        DayEventType.monthly => '例如：发薪日',
                         DayEventType.anniversary =>
                           anniversaryKind == AnniversaryKind.birthday
                               ? '例如：妈妈生日'
@@ -527,7 +518,12 @@ class _EditorContent extends StatelessWidget {
                                   : '起始日期')
                             : type == DayEventType.dueDate
                             ? '预产日期'
+                            : type == DayEventType.monthly
+                            ? '起始日期'
                             : '目标日期',
+                        hint: type == DayEventType.monthly && solarDate.day > 28
+                            ? '当月没有这一天时，按月末计算'
+                            : null,
                       ),
                       const SizedBox(height: 7),
                       _EditorFieldButton(

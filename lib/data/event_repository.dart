@@ -15,7 +15,10 @@ class EventRepository extends ChangeNotifier {
   String? _pinnedId;
   CountdownFormat? _defaultFormat;
   CountdownFormat? _yearFormatOverride;
-  WidgetBackground _widgetBackground = WidgetBackground.paper;
+  WidgetBackground? _homeBackground;
+  WidgetBackground? _detailBackground;
+  WidgetBackground? _widgetBackground;
+  BackgroundTarget? _pendingBackgroundTarget;
   bool _isLoaded = false;
   Future<void> _pending = Future.value();
 
@@ -25,9 +28,33 @@ class EventRepository extends ChangeNotifier {
   CountdownFormat? get defaultFormat => _defaultFormat;
   CountdownFormat? get yearFormatOverride => _yearFormatOverride;
   CountdownFormat? get yearFormat => _yearFormatOverride ?? _defaultFormat;
-  WidgetBackground get widgetBackground => _widgetBackground;
+  WidgetBackground get homeBackground =>
+      _homeBackground ?? WidgetBackground.moon;
+  WidgetBackground get detailBackground => _detailBackground ?? homeBackground;
+  WidgetBackground get widgetBackground => _widgetBackground ?? homeBackground;
+  BackgroundTarget? get pendingBackgroundTarget => _pendingBackgroundTarget;
   DayEvent? get pinnedEvent => _events[_pinnedId];
   DayEvent? eventById(String? id) => _events[id];
+
+  WidgetBackground? backgroundOverride(BackgroundTarget target) =>
+      switch (target) {
+        BackgroundTarget.home => _homeBackground,
+        BackgroundTarget.detail => _detailBackground,
+        BackgroundTarget.widget => _widgetBackground,
+      };
+
+  String _stateKey(BackgroundTarget target) => switch (target) {
+    BackgroundTarget.home => 'homeBackground',
+    BackgroundTarget.detail => 'detailBackground',
+    BackgroundTarget.widget => 'widgetBackgroundOverride',
+  };
+
+  static BackgroundTarget? _targetFromName(Object? name) => switch (name) {
+    'home' => BackgroundTarget.home,
+    'detail' => BackgroundTarget.detail,
+    'widget' => BackgroundTarget.widget,
+    _ => null,
+  };
 
   Future<Map<String, dynamic>> _readState() async {
     final raw = await _storage.read();
@@ -63,24 +90,55 @@ class EventRepository extends ChangeNotifier {
       final event = _decodeEvent(item);
       if (event != null) restored[event.id] = event;
     }
-    final appearance = data['widgetBackground'];
-    try {
-      _widgetBackground = await WidgetBackground.restore(
-        appearance,
-        _storage.readPhoto,
-      );
-    } on Exception {
-      _widgetBackground = WidgetBackground.paper;
-    }
+    final home = data.containsKey('homeBackground')
+        ? await _restoreOverride(data['homeBackground'])
+        : await _migrateLegacyHome(data);
+    _homeBackground = home;
+    _detailBackground = await _restoreOverride(data['detailBackground']);
+    _widgetBackground = await _restoreOverride(
+      data['widgetBackgroundOverride'],
+    );
     _events = restored;
     _pinnedId = restored[data['pinnedId']]?.id;
     _defaultFormat = CountdownFormat.fromJson(data['defaultFormat']);
     _yearFormatOverride = CountdownFormat.fromJson(data['yearFormat']);
+    try {
+      _pendingBackgroundTarget = _targetFromName(
+        await _storage.readPendingTarget(),
+      );
+    } on Exception {
+      _pendingBackgroundTarget = null;
+    }
     _isLoaded = true;
     notifyListeners();
-    final savedId = appearance is Map ? appearance['id'] : null;
-    await _prunePhotos(savedId is String ? savedId : null);
+    await _prunePhotos();
   });
+
+  Future<WidgetBackground?> _restoreOverride(Object? json) async {
+    if (json == null) return null;
+    try {
+      return await WidgetBackground.restoreOverride(json, _storage.readPhoto);
+    } on Exception {
+      return null;
+    }
+  }
+
+  Future<WidgetBackground?> _migrateLegacyHome(
+    Map<String, dynamic> state,
+  ) async {
+    final legacy = state['widgetBackground'];
+    if (legacy == null) return null;
+    final background = await _restoreOverride(legacy);
+    if (background == null) return null;
+    state['homeBackground'] = background.toJson(includePaper: true);
+    state.remove('widgetBackground');
+    try {
+      await _storage.write(jsonEncode(state));
+    } catch (_) {
+      return background;
+    }
+    return background;
+  }
 
   Future<void> saveEvent(DayEvent event, {bool pinIfFirst = false}) => _queue(
     () => _persist(
@@ -128,34 +186,102 @@ class EventRepository extends ChangeNotifier {
         notifyListeners();
       });
 
-  Future<void> setWidgetBackground(WidgetBackground background) =>
-      _queue(() async {
-        if (background == _widgetBackground) return;
-        final bytes = background.photoBytes;
-        try {
-          final state = await _readState();
-          if (bytes != null) await _storage.writePhoto(background.id, bytes);
-          if (background.isPaper) {
-            state.remove('widgetBackground');
-          } else {
-            state['widgetBackground'] = background.toJson();
-          }
-          await _storage.write(jsonEncode(state));
-          _widgetBackground = background;
-          notifyListeners();
-        } finally {
-          await _prunePhotos(
-            _widgetBackground.isCustom ? _widgetBackground.id : null,
-          );
-        }
-      });
-
-  Future<void> _prunePhotos(String? keepId) async {
+  Future<void> setBackground(
+    BackgroundTarget target,
+    WidgetBackground? background,
+  ) => _queue(() async {
+    final bytes = background?.photoBytes;
     try {
-      await _storage.prunePhotos(keepId);
+      final state = await _readState();
+      if (bytes != null) await _storage.writePhoto(background!.id, bytes);
+      if (target == BackgroundTarget.home) {
+        state.remove('widgetBackground');
+      }
+      final key = _stateKey(target);
+      if (background == null) {
+        state.remove(key);
+      } else {
+        state[key] = background.toJson(includePaper: true);
+      }
+      await _storage.write(jsonEncode(state));
+      switch (target) {
+        case BackgroundTarget.home:
+          _homeBackground = background;
+        case BackgroundTarget.detail:
+          _detailBackground = background;
+        case BackgroundTarget.widget:
+          _widgetBackground = background;
+      }
+      notifyListeners();
+    } finally {
+      await _prunePhotos();
+    }
+  });
+
+  Future<void> setWidgetBackground(WidgetBackground background) =>
+      setBackground(BackgroundTarget.widget, background);
+
+  Future<void> pickBackgroundPhoto(
+    BackgroundTarget target,
+    Future<WidgetBackground?> Function() picker,
+  ) async {
+    await _storage.writePendingTarget(target.name);
+    _pendingBackgroundTarget = target;
+    try {
+      final background = await picker();
+      if (background != null) await setBackground(target, background);
+    } finally {
+      await _clearPendingTarget();
+    }
+  }
+
+  Future<void> _clearPendingTarget() async {
+    try {
+      await _storage.writePendingTarget(null);
+      _pendingBackgroundTarget = null;
+    } catch (_) {
+      return;
+    }
+  }
+
+  Set<String> get _photoIds => {
+    for (final background in [
+      _homeBackground,
+      _detailBackground,
+      _widgetBackground,
+    ])
+      if (background != null && background.isCustom) background.id,
+  };
+
+  Future<void> _prunePhotos() async {
+    final keepIds = {..._photoIds};
+    try {
+      keepIds.addAll(_referencedPhotoIds(await _readState()));
     } on Exception {
       return;
     }
+    try {
+      await _storage.prunePhotos(keepIds);
+    } on Exception {
+      return;
+    }
+  }
+
+  Set<String> _referencedPhotoIds(Map<String, dynamic> state) {
+    final home = state.containsKey('homeBackground')
+        ? state['homeBackground']
+        : state['widgetBackground'];
+    return {
+      for (final json in [
+        home,
+        state['detailBackground'],
+        state['widgetBackgroundOverride'],
+      ])
+        if (json is Map &&
+            json['id'] is String &&
+            WidgetBackground.isPhotoId(json['id'] as String))
+          json['id'] as String,
+    };
   }
 
   Future<void> _queue(Future<void> Function() operation) {

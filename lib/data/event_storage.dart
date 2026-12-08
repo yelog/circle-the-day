@@ -11,13 +11,17 @@ abstract interface class EventStorage {
 
   Future<void> write(String value);
 
+  Future<String?> readPendingTarget();
+  Future<void> writePendingTarget(String? target);
+
   Future<Uint8List?> readPhoto(String id);
   Future<void> writePhoto(String id, Uint8List bytes);
-  Future<void> prunePhotos(String? keepId);
+  Future<void> prunePhotos(Set<String> keepIds);
 }
 
 class SharedPreferencesEventStorage implements EventStorage {
   static const _key = 'nice_day_state_v1';
+  static const _pendingTargetKey = 'nice_day_pending_background_target_v1';
 
   @override
   Future<Uint8List?> readPhoto(String id) => photos.readWidgetPhoto(id);
@@ -27,7 +31,8 @@ class SharedPreferencesEventStorage implements EventStorage {
       photos.writeWidgetPhoto(id, bytes);
 
   @override
-  Future<void> prunePhotos(String? keepId) => photos.pruneWidgetPhotos(keepId);
+  Future<void> prunePhotos(Set<String> keepIds) =>
+      photos.pruneWidgetPhotos(keepIds);
 
   @override
   Future<String?> read() async {
@@ -47,12 +52,35 @@ class SharedPreferencesEventStorage implements EventStorage {
       rethrow;
     }
   }
+
+  @override
+  Future<String?> readPendingTarget() async {
+    final preferences = await SharedPreferences.getInstance();
+    return preferences.getString(_pendingTargetKey);
+  }
+
+  @override
+  Future<void> writePendingTarget(String? target) async {
+    final preferences = await SharedPreferences.getInstance();
+    try {
+      final saved = target == null
+          ? await preferences.remove(_pendingTargetKey)
+          : await preferences.setString(_pendingTargetKey, target);
+      if (!saved) {
+        throw StateError('写入选图目标失败');
+      }
+    } catch (_) {
+      await preferences.reload();
+      rethrow;
+    }
+  }
 }
 
 class MemoryEventStorage implements EventStorage {
   MemoryEventStorage([this.value]);
 
   String? value;
+  String? pendingTarget;
   final _photos = <String, Uint8List>{};
 
   @override
@@ -63,8 +91,8 @@ class MemoryEventStorage implements EventStorage {
       _photos[id] = bytes;
 
   @override
-  Future<void> prunePhotos(String? keepId) async =>
-      _photos.removeWhere((id, _) => id != keepId);
+  Future<void> prunePhotos(Set<String> keepIds) async =>
+      _photos.removeWhere((id, _) => !keepIds.contains(id));
 
   @override
   Future<String?> read() async => value;
@@ -72,5 +100,13 @@ class MemoryEventStorage implements EventStorage {
   @override
   Future<void> write(String value) async {
     this.value = value;
+  }
+
+  @override
+  Future<String?> readPendingTarget() async => pendingTarget;
+
+  @override
+  Future<void> writePendingTarget(String? target) async {
+    pendingTarget = target;
   }
 }

@@ -30,11 +30,24 @@ class _PaperCardState extends State<PaperCard> {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final interactive = widget.onTap != null;
+    final hasImage = widget.backgroundImage != null;
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final offset = reducedMotion
         ? 0.0
         : (_pressed ? 1.0 : (_hovered ? -2.0 : 0.0));
-    final radius = BorderRadius.circular(5);
+    final radius = hasImage
+        ? BorderRadius.circular(18)
+        : BorderRadius.circular(5);
+    final shape = hasImage
+        ? radius
+        : const BorderRadius.only(
+            topLeft: Radius.circular(4),
+            topRight: Radius.circular(4),
+            bottomLeft: Radius.circular(4),
+            bottomRight: Radius.circular(15),
+          );
+    final darkCover = Theme.of(context).brightness == Brightness.dark;
+    final scrim = darkCover ? Colors.black : Colors.white;
     return Semantics(
       excludeSemantics: widget.semanticLabel != null,
       onTap: widget.onTap,
@@ -53,53 +66,87 @@ class _PaperCardState extends State<PaperCard> {
           decoration: BoxDecoration(
             color: palette.sheet,
             image: widget.backgroundImage,
-            border: Border.all(
-              color: widget.backgroundImage == null
-                  ? palette.rule.withValues(alpha: 0.9)
-                  : palette.rule,
-            ),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(4),
-              topRight: Radius.circular(4),
-              bottomLeft: Radius.circular(4),
-              bottomRight: Radius.circular(15),
-            ),
+            border: hasImage
+                ? Border.all(
+                    color: (darkCover ? Colors.white : Colors.black).withValues(
+                      alpha: darkCover ? 0.12 : 0.08,
+                    ),
+                  )
+                : Border.all(color: palette.rule.withValues(alpha: 0.9)),
+            borderRadius: shape,
             boxShadow: [
               BoxShadow(
-                color: palette.shadow,
-                blurRadius: _hovered ? 22 : 14,
-                offset: Offset(0, _hovered ? 9 : 6),
+                color: hasImage
+                    ? palette.shadow.withValues(alpha: 0.42)
+                    : palette.shadow,
+                blurRadius: hasImage
+                    ? (_hovered ? 26 : 20)
+                    : (_hovered ? 22 : 14),
+                offset: Offset(0, hasImage ? (_hovered ? 12 : 9) : 6),
               ),
             ],
           ),
           child: ClipRRect(
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(4),
-              topRight: Radius.circular(4),
-              bottomLeft: Radius.circular(4),
-              bottomRight: Radius.circular(15),
-            ),
+            borderRadius: shape,
             child: Stack(
               children: [
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(height: 3, color: palette.ink),
-                ),
-                Positioned(
-                  right: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      size: const Size(18, 18),
-                      painter: _FoldPainter(
-                        background: palette.paper,
-                        line: palette.rule,
+                if (hasImage) ...[
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.centerLeft,
+                            end: Alignment.centerRight,
+                            colors: [
+                              scrim.withValues(alpha: 0.42),
+                              scrim.withValues(alpha: 0.12),
+                              scrim.withValues(alpha: 0),
+                            ],
+                            stops: const [0, 0.55, 0.9],
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              scrim.withValues(alpha: 0),
+                              scrim.withValues(alpha: 0.24),
+                            ],
+                            stops: const [0.48, 1],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ] else ...[
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Container(height: 3, color: palette.ink),
+                  ),
+                  Positioned(
+                    right: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        size: const Size(18, 18),
+                        painter: _FoldPainter(
+                          background: palette.paper,
+                          line: palette.rule,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
                 Material(
                   color: Colors.transparent,
                   child: InkWell(

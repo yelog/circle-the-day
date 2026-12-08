@@ -10,27 +10,34 @@ class WidgetBackgroundChoices extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     required this.onPickPhoto,
+    this.inherited,
+    this.showHeading = true,
   });
 
-  final WidgetBackground selected;
-  final ValueChanged<WidgetBackground>? onSelected;
+  final WidgetBackground? selected;
+  final WidgetBackground? inherited;
+  final ValueChanged<WidgetBackground?>? onSelected;
   final VoidCallback? onPickPhoto;
+  final bool showHeading;
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final custom = selected?.isCustom ?? false;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('背景', style: Theme.of(context).textTheme.titleMedium),
-        Text(
-          '主卡和清单共用背景，选择即保存。',
-          style: TextStyle(color: palette.mutedInk, fontSize: 13),
-        ),
-        const SizedBox(height: 10),
+        if (showHeading) ...[
+          Text('背景', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            '主卡和清单共用背景，选择即保存。',
+            style: TextStyle(color: palette.mutedInk, fontSize: 13),
+          ),
+          const SizedBox(height: 10),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 8.0;
+            const gap = 10.0;
             final minWidth = MediaQuery.textScalerOf(context).scale(68);
             final columns = ((constraints.maxWidth + gap) / (minWidth + gap))
                 .floor()
@@ -41,8 +48,18 @@ class WidgetBackgroundChoices extends StatelessWidget {
               type: MaterialType.transparency,
               child: Wrap(
                 spacing: gap,
-                runSpacing: gap,
+                runSpacing: 12,
                 children: [
+                  if (inherited != null)
+                    _BackgroundChoice(
+                      width: width,
+                      label: '跟随主界面',
+                      background: inherited,
+                      selected: selected == null,
+                      onTap: onSelected == null
+                          ? null
+                          : () => onSelected!(null),
+                    ),
                   for (final option in [
                     WidgetBackground.paper,
                     ...WidgetBackground.builtIns,
@@ -51,17 +68,17 @@ class WidgetBackgroundChoices extends StatelessWidget {
                       width: width,
                       label: option.label,
                       background: option,
-                      selected: selected.id == option.id,
+                      selected: selected?.id == option.id,
                       onTap: onSelected == null
                           ? null
                           : () => onSelected!(option),
                     ),
                   _BackgroundChoice(
                     width: width,
-                    label: selected.isCustom ? '换图' : '选图',
-                    semanticLabel: selected.isCustom ? '自选照片，换图' : '从本机选图',
-                    background: selected.isCustom ? selected : null,
-                    selected: selected.isCustom,
+                    label: custom ? '换图' : '选图',
+                    semanticLabel: custom ? '自选照片，换图' : '从本机选图',
+                    background: custom ? selected : null,
+                    selected: custom,
                     onTap: onPickPhoto,
                   ),
                 ],
@@ -95,7 +112,7 @@ class _BackgroundChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final sample = background;
-    final radius = BorderRadius.circular(8);
+    final radius = BorderRadius.circular(12);
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -112,7 +129,7 @@ class _BackgroundChoice extends StatelessWidget {
           child: Column(
             children: [
               Ink(
-                height: 40,
+                height: 62,
                 width: double.infinity,
                 decoration: BoxDecoration(
                   color: palette.sheet,
@@ -122,6 +139,15 @@ class _BackgroundChoice extends StatelessWidget {
                     color: selected ? palette.accent : palette.rule,
                     width: selected ? 2 : 1,
                   ),
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(
+                            color: palette.shadow,
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ]
+                      : null,
                 ),
                 child: selected
                     ? Align(
@@ -132,6 +158,10 @@ class _BackgroundChoice extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: palette.ink,
                             shape: BoxShape.circle,
+                            border: Border.all(
+                              color: palette.paper,
+                              width: 1.5,
+                            ),
                           ),
                           child: Icon(
                             Icons.check_rounded,
@@ -149,14 +179,14 @@ class _BackgroundChoice extends StatelessWidget {
                     : null,
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.symmetric(vertical: 5),
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: selected ? palette.accent : palette.ink,
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    fontSize: 13,
+                    fontSize: 12,
                   ),
                 ),
               ),

@@ -34,6 +34,10 @@
 		B1A1A1A1A1A1A1A1A1A10004 /* NiceDayWidgetUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10031 /* NiceDayWidgetUI.swift */; };
 		B1A1A1A1A1A1A1A1A1A10005 /* NiceDayWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10032 /* NiceDayWidgetExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B1A1A1A1A1A1A1A1A1A10006 /* NiceDayWidgetCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10030 /* NiceDayWidgetCore.swift */; };
+		B1A1A1A1A1A1A1A1A1A10060 /* mist.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10061 /* mist.jpg */; };
+		B1A1A1A1A1A1A1A1A1A10062 /* coast.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10063 /* coast.jpg */; };
+		B1A1A1A1A1A1A1A1A1A10064 /* dune.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10065 /* dune.jpg */; };
+		B1A1A1A1A1A1A1A1A1A10066 /* moon.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1A1A1A1A1A1A1A1A1A10067 /* moon.jpg */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -111,6 +115,10 @@
 		B1A1A1A1A1A1A1A1A1A10034 /* NiceDayWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = NiceDayWidget.entitlements; sourceTree = "<group>"; };
 		B1A1A1A1A1A1A1A1A1A10035 /* NiceDayWidgetBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NiceDayWidgetBridge.swift; sourceTree = "<group>"; };
 		B1A1A1A1A1A1A1A1A1A10037 /* Widget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Widget.xcconfig; sourceTree = "<group>"; };
+		B1A1A1A1A1A1A1A1A1A10061 /* mist.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = mist.jpg; path = ../assets/backgrounds/mist.jpg; sourceTree = SOURCE_ROOT; };
+		B1A1A1A1A1A1A1A1A1A10063 /* coast.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = coast.jpg; path = ../assets/backgrounds/coast.jpg; sourceTree = SOURCE_ROOT; };
+		B1A1A1A1A1A1A1A1A1A10065 /* dune.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = dune.jpg; path = ../assets/backgrounds/dune.jpg; sourceTree = SOURCE_ROOT; };
+		B1A1A1A1A1A1A1A1A1A10067 /* moon.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; name = moon.jpg; path = ../assets/backgrounds/moon.jpg; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -231,6 +239,10 @@
 				B1A1A1A1A1A1A1A1A1A10035 /* NiceDayWidgetBridge.swift */,
 				B1A1A1A1A1A1A1A1A1A10030 /* NiceDayWidgetCore.swift */,
 				B1A1A1A1A1A1A1A1A1A10031 /* NiceDayWidgetUI.swift */,
+				B1A1A1A1A1A1A1A1A1A10061 /* mist.jpg */,
+				B1A1A1A1A1A1A1A1A1A10063 /* coast.jpg */,
+				B1A1A1A1A1A1A1A1A1A10065 /* dune.jpg */,
+				B1A1A1A1A1A1A1A1A1A10067 /* moon.jpg */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -395,6 +407,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B1A1A1A1A1A1A1A1A1A10060 /* mist.jpg in Resources */,
+				B1A1A1A1A1A1A1A1A1A10062 /* coast.jpg in Resources */,
+				B1A1A1A1A1A1A1A1A1A10064 /* dune.jpg in Resources */,
+				B1A1A1A1A1A1A1A1A1A10066 /* moon.jpg in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

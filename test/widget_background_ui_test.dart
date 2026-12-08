@@ -22,7 +22,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('320 宽双倍字号可保存背景、滚动六行清单并恢复纸色', (tester) async {
+  testWidgets('Windows 小窗可单独设背景，窄屏双倍字号滚动清单并恢复跟随主界面', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = 2;
@@ -31,6 +31,8 @@ void main() {
     final store = MemoryEventStorage();
     final repository = EventRepository(store);
     await repository.load();
+    final home = WidgetBackground.builtIns[0];
+    await repository.setBackground(BackgroundTarget.home, home);
     for (var index = 0; index < 6; index++) {
       await repository.saveEvent(
         DayEvent(
@@ -43,15 +45,17 @@ void main() {
       );
     }
     await _openPreview(tester, repository);
-    final preset = WidgetBackground.builtIns.firstWhere((item) => !item.isDark);
+    expect(_selected(tester, '跟随主界面'), isTrue);
+    expect((_mainImage(tester)!.image as AssetImage).assetName, home.assetPath);
+
+    final preset = WidgetBackground.builtIns[1];
     await _tap(tester, find.text(preset.label));
     final reopened = EventRepository(store);
     await reopened.load();
-    expect(reopened.widgetBackground, preset);
+    expect(reopened.backgroundOverride(BackgroundTarget.widget), preset);
+    expect(reopened.homeBackground, home);
     expect(_selected(tester, preset.label), isTrue);
-    final image = tester
-        .widget<PaperCard>(find.byType(PaperCard))
-        .backgroundImage!;
+    final image = _mainImage(tester)!;
     expect((image.image as AssetImage).assetName, preset.assetPath);
     expect(image.alignment, Alignment.center);
     expect(image.fit, BoxFit.cover);
@@ -73,17 +77,24 @@ void main() {
       tester.widget<Text>(find.text('今天')).style?.color,
       const Color(0xFF772F23),
     );
-    await _tap(tester, find.text(WidgetBackground.paper.label));
-    expect(repository.widgetBackground.isPaper, isTrue);
-    expect(_agendaImage(tester), isNull);
+
+    await _tap(tester, find.text('跟随主界面'));
+    expect(_selected(tester, '跟随主界面'), isTrue);
+    final inherited = _agendaImage(tester)!;
+    expect((inherited.image as AssetImage).assetName, home.assetPath);
+    final inheritedRepo = EventRepository(store);
+    await inheritedRepo.load();
+    expect(inheritedRepo.backgroundOverride(BackgroundTarget.widget), isNull);
+    expect(inheritedRepo.homeBackground, home);
+
     expect(find.text('完成').hitTestable(), findsOneWidget);
     await tester.tap(find.text('完成'));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsNothing);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('个人主卡可重试失败的预设，保存背景与置顶互相独立', (tester) async {
+  testWidgets('Windows 小窗背景写入失败可重试，且不影响首页与置顶', (tester) async {
     final store = _FallibleStorage();
     final repository = EventRepository(store);
     await repository.load();
@@ -95,32 +106,32 @@ void main() {
       type: DayEventType.countdown,
     );
     await repository.saveEvent(event);
+    await repository.pin(event.id);
     await _openPreview(tester, repository, eventId: event.id);
     final preset = WidgetBackground.builtIns.first;
     store.failNext = true;
     await _tap(tester, find.text(preset.label));
     expect(find.text('背景保存失败，请重试。'), findsOneWidget);
-    expect(_selected(tester, WidgetBackground.paper.label), isTrue);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
+    expect(repository.homeBackground, WidgetBackground.moon);
     await _tap(tester, find.text(preset.label));
     expect(find.text('背景保存失败，请重试。'), findsNothing);
-    expect(repository.widgetBackground, preset);
-    expect(repository.pinnedId, isNull);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), preset);
+    expect(repository.homeBackground, WidgetBackground.moon);
+    expect(repository.pinnedId, event.id);
     expect(
       tester.widget<Text>(find.text(event.title)).style?.color,
       const Color(0xFF20241F),
     );
-    await _tap(tester, find.widgetWithText(FilledButton, '设为主卡'));
-    expect(repository.pinnedId, event.id);
-    expect(repository.widgetBackground, preset);
     expect(find.text('完成').hitTestable(), findsOneWidget);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('选图和换图支持取消、失败重试，等待时只提交一次', (tester) async {
+  testWidgets('Windows 选图和换图支持取消、失败重试，等待时只提交一次', (tester) async {
     final store = _FallibleStorage();
     final repository = EventRepository(store);
     await repository.load();
-    final preset = WidgetBackground.builtIns.first;
-    await repository.setWidgetBackground(preset);
+    final preset = WidgetBackground.builtIns[1];
+    await repository.setBackground(BackgroundTarget.widget, preset);
     late Completer<WidgetBackground?> picker;
     var picks = 0;
     await _openPreview(
@@ -149,14 +160,14 @@ void main() {
     await tester.tap(find.text(WidgetBackground.paper.label));
     picker.complete(null);
     await tester.pumpAndSettle();
-    expect(repository.widgetBackground, preset);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), preset);
     expect(_selected(tester, preset.label), isTrue);
 
     await _tap(tester, pick);
     picker.completeError(const FormatException('图片损坏'));
     await tester.pumpAndSettle();
     expect(find.text('照片设置失败，请重新选图。'), findsOneWidget);
-    expect(repository.widgetBackground, preset);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), preset);
 
     final photo = WidgetBackground.photo(
       base64Decode(
@@ -170,9 +181,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(_selected(tester, '自选照片，换图'), isTrue);
     expect(find.text('照片设置失败，请重新选图。'), findsNothing);
-    final image = tester
-        .widget<PaperCard>(find.byType(PaperCard))
-        .backgroundImage!;
+    expect(repository.backgroundOverride(BackgroundTarget.widget), photo);
+    final image = _mainImage(tester)!;
     expect((image.image as MemoryImage).bytes, photo.photoBytes);
     expect(
       image.colorFilter,
@@ -189,17 +199,72 @@ void main() {
     await _tap(tester, find.text('换图'));
     picker.complete(replacement);
     await tester.pumpAndSettle();
-    expect(repository.widgetBackground, photo);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), photo);
     expect(find.text('照片设置失败，请重新选图。'), findsOneWidget);
     await _tap(tester, find.text('换图'));
     picker.complete(replacement);
     await tester.pumpAndSettle();
-    expect(repository.widgetBackground, replacement);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), replacement);
     expect(find.text('照片设置失败，请重新选图。'), findsNothing);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('Windows 详情可设置深色背景，小窗两种卡共用，详情仍用纸色', (tester) async {
+  testWidgets(
+    '系统小组件预览只显示主界面背景并提示到系统里单独设置',
+    (tester) async {
+      final repository = EventRepository(MemoryEventStorage());
+      await repository.load();
+      final home = WidgetBackground.builtIns[1];
+      await repository.setBackground(BackgroundTarget.home, home);
+      await repository.setBackground(
+        BackgroundTarget.widget,
+        WidgetBackground.moon,
+      );
+      await repository.saveEvent(
+        DayEvent(
+          id: 'trip',
+          title: '冬日旅行',
+          createdAt: _today,
+          date: DateTime(2026, 12, 20),
+          type: DayEventType.countdown,
+        ),
+      );
+      await _openPreview(tester, repository);
+      final image = _mainImage(tester)!;
+      expect((image.image as AssetImage).assetName, home.assetPath);
+      expect(find.text('背景'), findsNothing);
+      expect(find.text('纸色'), findsNothing);
+      expect(find.text('选图'), findsNothing);
+      expect(find.text('跟随主界面'), findsNothing);
+      expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
+      expect(find.textContaining('这里的预览跟随主界面'), findsOneWidget);
+
+      await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
+      expect(_agendaImage(tester), image);
+      expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.android,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets('Linux 没有系统小组件时预览使用主界面背景', (tester) async {
+    final repository = EventRepository(MemoryEventStorage());
+    await repository.load();
+    final home = WidgetBackground.builtIns[2];
+    await repository.setBackground(BackgroundTarget.home, home);
+    await _openPreview(tester, repository);
+    final image = _mainImage(tester)!;
+    expect((image.image as AssetImage).assetName, home.assetPath);
+    expect(find.text('背景'), findsNothing);
+    expect(find.text('纸色'), findsNothing);
+    expect(find.text('选图'), findsNothing);
+    expect(find.textContaining('没有真实的系统小组件'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('Windows 详情可单独设置小窗背景，小窗两种卡共用，首页不用小窗背景', (tester) async {
     tester.view.physicalSize = const Size(1180, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -209,6 +274,8 @@ void main() {
     addTearDown(() => binding.setMockMethodCallHandler(channel, null));
     final repository = EventRepository(MemoryEventStorage());
     await repository.load();
+    final home = WidgetBackground.builtIns[0];
+    await repository.setBackground(BackgroundTarget.home, home);
     await tester.pumpWidget(
       NiceDayApp(repository: repository, now: () => _today),
     );
@@ -216,10 +283,19 @@ void main() {
     await _tap(tester, find.text('小窗背景'));
     final dark = WidgetBackground.builtIns.firstWhere((item) => item.isDark);
     await _tap(tester, find.text(dark.label));
+    expect(repository.backgroundOverride(BackgroundTarget.widget), dark);
+    expect(repository.homeBackground, home);
     await _tap(tester, find.text('完成'));
     final paperCards = tester.widgetList<PaperCard>(find.byType(PaperCard));
     expect(paperCards, isNotEmpty);
-    expect(paperCards.every((card) => card.backgroundImage == null), isTrue);
+    expect(
+      paperCards.where((card) {
+        final image = card.backgroundImage?.image;
+        return image is AssetImage && image.assetName == dark.assetPath;
+      }),
+      isEmpty,
+    );
+
     await _tap(tester, find.text('打开置顶小窗'));
     tester.view.physicalSize = const Size(360, 270);
     await tester.pumpAndSettle();
@@ -232,9 +308,12 @@ void main() {
     expect(colors.accent, const Color(0xFFFFEBCB));
     await _tap(tester, find.text('查看清单'));
     expect(_agendaImage(tester), image);
-    await repository.setWidgetBackground(WidgetBackground.paper);
+
+    await repository.setBackground(BackgroundTarget.widget, null);
     await tester.pumpAndSettle();
-    expect(_agendaImage(tester), isNull);
+    final inherited = _agendaImage(tester)!;
+    expect((inherited.image as AssetImage).assetName, home.assetPath);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
@@ -273,6 +352,9 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.tap(target);
   await tester.pumpAndSettle();
 }
+
+DecorationImage? _mainImage(WidgetTester tester) =>
+    tester.widget<PaperCard>(find.byType(PaperCard)).backgroundImage;
 
 bool? _selected(WidgetTester tester, String label) => tester
     .getSemantics(find.bySemanticsLabel(label))

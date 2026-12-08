@@ -86,18 +86,16 @@ class NiceDayWidgetProvider : AppWidgetProvider() {
                 return
             }
             val state = WidgetStore.load(context)
-            val appearance = WidgetAppearance.resolve(context, state)
             val today = CalendarDate.today()
             for (id in ids) {
                 updateWidget(
-                    context,
-                    manager,
-                    id,
-                    manager.getAppWidgetOptions(id),
-                    state,
-                    today,
-                    appearance,
-                    WidgetInstanceStore.load(context, id),
+                    context = context,
+                    manager = manager,
+                    id = id,
+                    options = manager.getAppWidgetOptions(id),
+                    state = state,
+                    today = today,
+                    instanceConfig = WidgetInstanceStore.load(context, id),
                 )
             }
         }
@@ -109,8 +107,14 @@ class NiceDayWidgetProvider : AppWidgetProvider() {
             options: Bundle,
             state: WidgetState,
             today: CalendarDate,
-            appearance: WidgetAppearance = WidgetAppearance.resolve(context, state),
             instanceConfig: WidgetInstanceConfig = WidgetInstanceStore.load(context, id),
+            appearance: WidgetAppearance =
+                WidgetAppearance.resolve(
+                    context = context,
+                    state = state,
+                    background = instanceConfig.background,
+                    appWidgetId = id,
+                ),
         ) {
             val content =
                 buildWidgetContent(

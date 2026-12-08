@@ -71,7 +71,7 @@ internal fun buildWidgetContent(
 ): WidgetContent =
     when (config?.kind) {
         null, WidgetKind.YEAR -> annualContent(today, yearFormat)
-        WidgetKind.COUNTDOWN -> countdownContent(config, today)
+        WidgetKind.COUNTDOWN, WidgetKind.MONTHLY -> countdownContent(config, today)
         WidgetKind.DUE -> dueContent(config, today)
         WidgetKind.ANNIVERSARY -> anniversaryContent(config, today)
         WidgetKind.LUNAR -> lunarContent(config, today)
@@ -105,10 +105,12 @@ private fun annualContent(
 }
 
 private fun countdownContent(config: WidgetConfig, today: CalendarDate): WidgetContent {
-    val target = requireNotNull(config.date)
+    val start = requireNotNull(config.date)
+    val monthly = config.kind == WidgetKind.MONTHLY
+    val target = if (monthly) nextMonthlyDate(start, today) else start
     val delta = daysBetween(today, target)
     return eventContent(
-        kindLabel = "倒数",
+        kindLabel = if (monthly) "每月" else "倒数",
         title = config.title,
         eyebrow =
             when {
@@ -123,7 +125,7 @@ private fun countdownContent(config: WidgetConfig, today: CalendarDate): WidgetC
                 format = config.format,
             ),
         footerDate = target.chineseLabel(),
-        footerNote = "目标日期",
+        footerNote = if (monthly) "每月 ${start.day} 日" else "目标日期",
         valueSizeSp = if (delta == 0) 32f else 40f,
     )
 }

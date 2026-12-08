@@ -32,6 +32,33 @@ void main() {
     format: format,
   );
 
+  test('按月重复始于所选日期，短月只调整当次日期', () {
+    final payday = event(
+      type: DayEventType.monthly,
+      date: DateTime(2027, 1, 31),
+    );
+    final restored = DayEvent.fromJson(payday.toJson());
+    for (final (now, next) in [
+      (DateTime(2026, 10, 1), DateTime(2027, 1, 31)),
+      (DateTime(2027, 2, 1), DateTime(2027, 2, 28)),
+      (DateTime(2027, 2, 28), DateTime(2027, 2, 28)),
+      (DateTime(2027, 3, 1), DateTime(2027, 3, 31)),
+      (DateTime(2028, 2, 1), DateTime(2028, 2, 29)),
+    ]) {
+      final occurrence = resolveEvent(restored, now);
+      expect(occurrence.targetDate, next);
+      expect(occurrence.isToday, next == now);
+    }
+    final midMonth = event(
+      type: DayEventType.monthly,
+      date: DateTime(2026, 1, 15),
+    );
+    expect(
+      resolveEvent(midMonth, DateTime(2026, 12, 16)).targetDate,
+      DateTime(2027, 1, 15),
+    );
+  });
+
   group('显示格式', () {
     test('天数、整周、周余天及过去日期使用同一规则', () {
       final due = event(type: DayEventType.dueDate, date: DateTime(2027, 2, 3));

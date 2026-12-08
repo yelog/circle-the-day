@@ -157,4 +157,68 @@ class WidgetInstanceConfigTest {
             resolveAgendaConfigs(legacy, WidgetInstanceConfig.default),
         )
     }
+
+    @Test
+    fun storesBackgroundSelectionPerWidgetInstance() {
+        val preset =
+            WidgetInstanceConfig(
+                background =
+                    WidgetInstanceBackground.Image(
+                        WidgetBackground(
+                            id = "moon",
+                            tone = WidgetBackgroundTone.DARK,
+                            scrim = 65,
+                        ),
+                    ),
+            )
+        val photoId = "photo-" + "d".repeat(64)
+        val photo =
+            WidgetInstanceConfig(
+                background =
+                    WidgetInstanceBackground.Image(
+                        WidgetBackground(
+                            id = photoId,
+                            tone = WidgetBackgroundTone.LIGHT,
+                            scrim = 96,
+                        ),
+                    ),
+            )
+        val paper = WidgetInstanceConfig(background = WidgetInstanceBackground.Paper)
+
+        assertEquals(preset, WidgetInstanceConfig.parse(preset.toJson()))
+        assertEquals(photo, WidgetInstanceConfig.parse(photo.toJson()))
+        assertEquals(paper, WidgetInstanceConfig.parse(paper.toJson()))
+        assertNull(WidgetInstanceConfig.parse("""{"version":1}""").background)
+        assertNull(
+            WidgetInstanceConfig
+                .parse("""{"version":1,"background":"follow"}""")
+                .background,
+        )
+    }
+
+    @Test
+    fun rejectsMalformedBackgroundSelections() {
+        assertThrows(IllegalArgumentException::class.java) {
+            WidgetInstanceConfig.parse("""{"background":"sepia"}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            WidgetInstanceConfig.parse("""{"background":{"id":"fog","tone":"light","scrim":40}}""")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            WidgetInstanceConfig.parse("""{"background":42}""")
+        }
+    }
+
+    @Test
+    fun presetBackgroundsMatchTheFlutterChoices() {
+        val presets = WidgetBackgroundPreset.entries.associateBy { it.id }
+
+        assertEquals(listOf("mist", "coast", "dune", "moon"), presets.keys.toList())
+        assertEquals(WidgetBackgroundTone.LIGHT, presets.getValue("mist").tone)
+        assertEquals(104, presets.getValue("mist").scrim)
+        assertEquals(74, presets.getValue("coast").scrim)
+        assertEquals(77, presets.getValue("dune").scrim)
+        assertEquals(WidgetBackgroundTone.DARK, presets.getValue("moon").tone)
+        assertEquals(65, presets.getValue("moon").scrim)
+    }
 }

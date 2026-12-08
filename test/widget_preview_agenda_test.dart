@@ -222,6 +222,7 @@ void main() {
     expect(find.textContaining('长按主屏'), findsOneWidget);
     expect(find.textContaining('编辑小组件'), findsOneWidget);
     expect(find.textContaining('勾选想看的日子'), findsOneWidget);
+    expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets('Android 清单预览提示重新配置', (tester) async {
@@ -231,6 +232,7 @@ void main() {
     await _tap(tester, find.widgetWithText(ChoiceChip, '清单'));
     expect(find.textContaining('重新配置'), findsOneWidget);
     expect(find.textContaining('编辑'), findsOneWidget);
+    expect(find.textContaining('每个小组件可单独选择背景'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }
 

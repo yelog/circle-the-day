@@ -2,6 +2,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+enum BackgroundTarget { home, detail, widget }
+
 class WidgetBackground {
   const WidgetBackground._(
     this.id,
@@ -12,11 +14,12 @@ class WidgetBackground {
   });
 
   static const paper = WidgetBackground._('paper', '纸色');
+  static const moon = WidgetBackground._('moon', '月夜', isDark: true, scrim: 65);
   static const builtIns = [
     WidgetBackground._('mist', '雾山', scrim: 104),
     WidgetBackground._('coast', '潮汐', scrim: 74),
     WidgetBackground._('dune', '沙丘', scrim: 77),
-    WidgetBackground._('moon', '月夜', isDark: true, scrim: 65),
+    moon,
   ];
   static final _photoId = RegExp(r'^photo-[0-9a-f]{64}$');
 
@@ -45,16 +48,23 @@ class WidgetBackground {
     scrim: scrim,
   );
 
-  Map<String, Object>? toJson() => isPaper
-      ? null
-      : {'id': id, 'tone': isDark ? 'dark' : 'light', 'scrim': scrim};
+  Map<String, Object>? toJson({bool includePaper = false}) {
+    if (isPaper) return includePaper ? const {'id': 'paper'} : null;
+    return {'id': id, 'tone': isDark ? 'dark' : 'light', 'scrim': scrim};
+  }
 
   static Future<WidgetBackground> restore(
     Object? json,
     Future<Uint8List?> Function(String id) readPhoto,
+  ) async => await restoreOverride(json, readPhoto) ?? paper;
+
+  static Future<WidgetBackground?> restoreOverride(
+    Object? json,
+    Future<Uint8List?> Function(String id) readPhoto,
   ) async {
-    if (json is! Map || json['id'] is! String) return paper;
+    if (json is! Map || json['id'] is! String) return null;
     final id = json['id'] as String;
+    if (id == paper.id) return paper;
     for (final preset in builtIns) {
       if (preset.id == id) return preset;
     }
@@ -65,12 +75,12 @@ class WidgetBackground {
         scrim is! int ||
         scrim < 0 ||
         scrim > 255) {
-      return paper;
+      return null;
     }
     final bytes = await readPhoto(id);
-    if (bytes == null || bytes.isEmpty) return paper;
+    if (bytes == null || bytes.isEmpty) return null;
     final restored = photo(bytes, isDark: tone == 'dark', scrim: scrim);
-    return restored.id == id ? restored : paper;
+    return restored.id == id ? restored : null;
   }
 
   @override

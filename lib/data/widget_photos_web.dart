@@ -22,10 +22,11 @@ Future<void> writeWidgetPhoto(String id, Uint8List bytes) async {
   }
 }
 
-Future<void> pruneWidgetPhotos(String? keepId) async {
+Future<void> pruneWidgetPhotos(Set<String> keepIds) async {
   final preferences = await SharedPreferences.getInstance();
   for (final key in preferences.getKeys()) {
-    if (key.startsWith(_prefix) && key != '$_prefix$keepId') {
+    if (key.startsWith(_prefix) &&
+        !keepIds.contains(key.substring(_prefix.length))) {
       await preferences.remove(key);
     }
   }

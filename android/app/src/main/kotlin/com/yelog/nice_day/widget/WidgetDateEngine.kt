@@ -94,6 +94,13 @@ internal fun addCalendarMonths(date: CalendarDate, months: Int): CalendarDate {
     )
 }
 
+internal fun nextMonthlyDate(start: CalendarDate, today: CalendarDate): CalendarDate {
+    if (start >= today) return start
+    val months = (today.year - start.year) * 12 + today.month - start.month
+    val candidate = addCalendarMonths(start, months)
+    return if (candidate < today) addCalendarMonths(start, months + 1) else candidate
+}
+
 internal fun completedMonthsBetween(anchor: CalendarDate, target: CalendarDate): Int {
     require(anchor <= target) { "Anchor must be on or before target" }
     var months =

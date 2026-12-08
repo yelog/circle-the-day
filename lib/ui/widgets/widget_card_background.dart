@@ -3,18 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../domain/widget_background.dart';
 import '../app_theme.dart';
 
-DecorationImage? widgetBackgroundImage(WidgetBackground background) {
-  if (background.isPaper) return null;
-  final bytes = background.photoBytes;
-  final asset = background.assetPath;
-  final ImageProvider image;
-  if (bytes != null) {
-    image = MemoryImage(bytes);
-  } else if (asset != null) {
-    image = AssetImage(asset);
-  } else {
-    return null;
-  }
+DecorationImage? widgetBackgroundImage(
+  WidgetBackground background, {
+  bool portrait = false,
+}) {
+  final image = widgetBackgroundProvider(background, portrait: portrait);
+  if (image == null) return null;
   final scrim = background.isDark ? Colors.black : Colors.white;
   return DecorationImage(
     image: image,
@@ -25,6 +19,24 @@ DecorationImage? widgetBackgroundImage(WidgetBackground background) {
       BlendMode.srcOver,
     ),
   );
+}
+
+ImageProvider? widgetBackgroundProvider(
+  WidgetBackground background, {
+  bool portrait = false,
+}) {
+  if (background.isPaper) return null;
+  final bytes = background.photoBytes;
+  final asset = background.assetPath;
+  if (bytes != null) {
+    return MemoryImage(bytes);
+  }
+  if (asset != null) {
+    return AssetImage(
+      portrait ? 'assets/backgrounds/${background.id}_portrait.jpg' : asset,
+    );
+  }
+  return null;
 }
 
 class WidgetCardBackground extends StatelessWidget {

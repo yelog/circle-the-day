@@ -143,10 +143,25 @@ EventOccurrence resolveEvent(
   if (target == null) {
     return _invalidOccurrence(current);
   }
-  final normalizedTarget = dateOnly(target);
+  var normalizedTarget = dateOnly(target);
+  final monthly = event.type == DayEventType.monthly;
+  if (monthly && normalizedTarget.isBefore(current)) {
+    normalizedTarget = clampToMonth(current.year, current.month, target.day);
+    if (normalizedTarget.isBefore(current)) {
+      normalizedTarget = clampToMonth(
+        current.year,
+        current.month + 1,
+        target.day,
+      );
+    }
+  }
   final delta = daysBetween(current, normalizedTarget);
   final lead = delta == 0 ? '就是' : (delta > 0 ? '还有' : '已过');
-  final note = event.type == DayEventType.dueDate ? '预产日期' : '目标日期';
+  final note = switch (event.type) {
+    DayEventType.monthly => '每月 ${target.day} 日',
+    DayEventType.dueDate => '预产日期',
+    _ => '目标日期',
+  };
   return EventOccurrence(
     targetDate: normalizedTarget,
     dayDelta: delta,

@@ -55,15 +55,16 @@ class _OpenLocalDatesState extends State<_OpenLocalDates> {
 
   Future<void> _open() async {
     await widget.repository.load();
+    final target = widget.repository.pendingBackgroundTarget;
+    if (target == null) return;
     try {
-      final photo = await recoverWidgetPhoto();
-      if (photo != null) await widget.repository.setWidgetBackground(photo);
-    } on Exception {
+      await widget.repository.pickBackgroundPhoto(target, recoverWidgetPhoto);
+    } catch (_) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
           ScaffoldMessenger.of(
             context,
-          ).showSnackBar(const SnackBar(content: Text('照片未能恢复，请在小组件预览里重新选择')));
+          ).showSnackBar(const SnackBar(content: Text('照片未能恢复，请在背景设置中重新选择')));
         }
       });
     }

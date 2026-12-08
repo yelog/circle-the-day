@@ -58,7 +58,7 @@ struct RunnerTests {
   }
 
   private func imageData(width: Int = 2, height: Int = 2,
-                         type: UTType = .png) throws -> Data {
+                         type: UTType = .png, fill: CGColor? = nil) throws -> Data {
     let context = try #require(
       CGContext(
         data: nil,
@@ -70,6 +70,10 @@ struct RunnerTests {
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
       )
     )
+    if let fill {
+      context.setFillColor(fill)
+      context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
     let image = try #require(context.makeImage())
     let data = NSMutableData()
     let destination = try #require(
@@ -80,6 +84,11 @@ struct RunnerTests {
       throw ImageFixtureError()
     }
     return data as Data
+  }
+
+  private func cgImage(_ data: Data) throws -> CGImage {
+    let source = try #require(CGImageSourceCreateWithData(data as CFData, nil))
+    return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
   }
 
   private func temporaryStoreDirectory() throws -> URL {
@@ -658,5 +667,146 @@ struct RunnerTests {
     }
     #expect(decodeCount == 1)
     #expect(missing.artwork == nil)
+  }
+
+  @Test func widgetBackgroundSelectionResolvesPerWidgetOverrides() throws {
+    let image = try cgImage(try imageData(width: 4, height: 2))
+    let mainDocument = try document(versionTwo(
+      background: #"{"id":"mist","tone":"light","scrim":104}"#
+    ))
+    let mainArtwork = NiceDayWidgetArtwork(
+      background: try #require(mainDocument.background),
+      image: image
+    )
+    let snapshot = NiceDayWidgetSnapshot(document: mainDocument, artwork: mainArtwork)
+
+    let follow = NiceDayWidgetBackgroundResolver.artwork(
+      for: .follow,
+      photoData: nil,
+      snapshot: snapshot,
+      presetImage: { _ in nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(follow?.background.id == "mist")
+
+    let paper = NiceDayWidgetBackgroundResolver.artwork(
+      for: .paper,
+      photoData: nil,
+      snapshot: snapshot,
+      presetImage: { _ in nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(paper == nil)
+
+    let moon = NiceDayWidgetBackgroundResolver.artwork(
+      for: .moon,
+      photoData: nil,
+      snapshot: snapshot,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(moon?.background.id == "moon")
+    #expect(moon?.background.tone == .dark)
+    #expect(moon?.background.scrim == 65)
+
+    let fallback = NiceDayWidgetBackgroundResolver.artwork(
+      for: .moon,
+      photoData: nil,
+      snapshot: snapshot,
+      presetImage: { _ in nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(fallback?.background.id == "mist")
+  }
+
+  @Test func missingMainImageAndEmptySnapshotStillShowBundledPreset() throws {
+    let image = try cgImage(try imageData(width: 4, height: 2))
+    let moonDocument = try document(versionTwo(
+      background: #"{"id":"moon","tone":"dark","scrim":65}"#
+    ))
+
+    let missingMainImage = NiceDayWidgetSnapshot(document: moonDocument, artwork: nil)
+    let followed = NiceDayWidgetBackgroundResolver.artwork(
+      for: .follow,
+      photoData: nil,
+      snapshot: missingMainImage,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(followed?.background.id == "moon")
+    #expect(followed?.background.tone == .dark)
+
+    let emptySnapshot = NiceDayWidgetBackgroundResolver.artwork(
+      for: .moon,
+      photoData: nil,
+      snapshot: .empty,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(emptySnapshot?.background.id == "moon")
+    #expect(emptySnapshot?.background.scrim == 65)
+
+    let followedEmpty = NiceDayWidgetBackgroundResolver.artwork(
+      for: .follow,
+      photoData: nil,
+      snapshot: .empty,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(followedEmpty?.background.id == "moon")
+    #expect(followedEmpty?.background.tone == .dark)
+
+    let paper = NiceDayWidgetBackgroundResolver.artwork(
+      for: .paper,
+      photoData: nil,
+      snapshot: .empty,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(paper == nil)
+
+    let storedPaperDocument = try document(#"""
+    {"version":2,"main":{"kind":"year"},"agenda":[]}
+    """#)
+    let storedPaper = NiceDayWidgetSnapshot(
+      document: storedPaperDocument,
+      artwork: nil
+    )
+    let followedStoredPaper = NiceDayWidgetBackgroundResolver.artwork(
+      for: .follow,
+      photoData: nil,
+      snapshot: storedPaper,
+      presetImage: { id in id == "moon" ? image : nil },
+      photoArtwork: { _ in nil }
+    )
+    #expect(followedStoredPaper == nil)
+  }
+
+  @Test func widgetPhotoUsesStableIDAndDetectsDarkOrLightArtwork() throws {
+    let darkData = try imageData(
+      width: 8,
+      height: 8,
+      fill: CGColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1)
+    )
+    let lightData = try imageData(
+      width: 8,
+      height: 8,
+      fill: CGColor(red: 0.96, green: 0.95, blue: 0.92, alpha: 1)
+    )
+    let dark = try #require(NiceDayWidgetStore.photoArtwork(from: darkData))
+    let light = try #require(NiceDayWidgetStore.photoArtwork(from: lightData))
+
+    #expect(dark.background.id == NiceDayWidgetBackground.photoID(for: darkData))
+    #expect(dark.background.tone == .dark)
+    #expect(dark.background.scrim == NiceDayWidgetBackground.photoScrim)
+    #expect(light.background.tone == .light)
+
+    let resolved = NiceDayWidgetBackgroundResolver.artwork(
+      for: .photo,
+      photoData: darkData,
+      snapshot: .empty,
+      presetImage: { _ in nil }
+    )
+    #expect(resolved?.background.id == dark.background.id)
   }
 }

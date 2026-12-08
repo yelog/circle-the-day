@@ -29,14 +29,16 @@ Future<void> writeWidgetPhoto(String id, Uint8List bytes) async {
   }
 }
 
-Future<void> pruneWidgetPhotos(String? keepId) async {
+Future<void> pruneWidgetPhotos(Set<String> keepIds) async {
   final directory = await _directory();
   if (!await directory.exists()) return;
   await for (final entry in directory.list(followLinks: false)) {
     final name = entry.uri.pathSegments.last;
     if (entry is File && name.endsWith('.png')) {
       final id = name.substring(0, name.length - 4);
-      if (id != keepId && WidgetBackground.isPhotoId(id)) await entry.delete();
+      if (!keepIds.contains(id) && WidgetBackground.isPhotoId(id)) {
+        await entry.delete();
+      }
     }
   }
 }

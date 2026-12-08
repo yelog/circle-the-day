@@ -43,6 +43,8 @@ class WidgetBackgroundInstrumentedTest {
 
     @After
     fun restorePaper() {
+        WidgetInstanceStore.delete(context, presetInstanceId)
+        WidgetInstanceStore.delete(context, photoInstanceId)
         WidgetStore.save(context, paperPayload())
     }
 
@@ -194,6 +196,135 @@ class WidgetBackgroundInstrumentedTest {
         assertNull(WidgetStore.load(context).background)
     }
 
+    @Test
+    fun resolvesPresetAndPaperBackgroundsPerInstance() {
+        val state = WidgetStore.load(context)
+        val content = buildWidgetContent(state.main, today)
+        val presetConfig =
+            WidgetInstanceConfig(
+                background =
+                    WidgetInstanceBackground.Image(
+                        WidgetBackground.fromPreset(WidgetBackgroundPreset.MOON),
+                    ),
+            )
+        val paperConfig =
+            WidgetInstanceConfig(background = WidgetInstanceBackground.Paper)
+
+        val preset =
+            WidgetAppearance.resolve(
+                context,
+                state,
+                presetConfig.background,
+                presetInstanceId,
+            )
+        val paper =
+            WidgetAppearance.resolve(
+                context,
+                state,
+                paperConfig.background,
+                presetInstanceId,
+            )
+        assertEquals(WidgetBackgroundTone.DARK, preset.tone)
+        assertEquals(65, preset.scrim)
+        assertNotNull(preset.image)
+        assertEquals(0x41000000, preset.scrimColor())
+        assertNull(paper.image)
+        assertEquals(context.getColor(R.color.widget_ink), paper.palette.primary)
+
+        val presetViews =
+            NiceDayWidgetProvider.buildRemoteViews(
+                context = context,
+                content = content,
+                appearance = preset,
+                height = 220,
+            ).apply(context, FrameLayout(context))
+        val paperViews =
+            NiceDayWidgetProvider.buildRemoteViews(
+                context = context,
+                content = content,
+                appearance = paper,
+                height = 220,
+            ).apply(context, FrameLayout(context))
+        assertEquals(
+            View.VISIBLE,
+            presetViews.findViewById<View>(R.id.widget_background_image).visibility,
+        )
+        assertEquals(
+            View.GONE,
+            paperViews.findViewById<View>(R.id.widget_background_image).visibility,
+        )
+    }
+
+    @Test
+    fun rendersAnInstancePhotoOnBothWidgetTypes() {
+        val state = WidgetStore.load(context)
+        val photo = WidgetInstancePhoto.prepare(imageBytes())
+        val config =
+            WidgetInstanceConfig(
+                background =
+                    WidgetInstanceBackground.Image(
+                        WidgetInstancePhoto.background(photo),
+                    ),
+            )
+        assertTrue(
+            WidgetInstanceStore.save(
+                context,
+                photoInstanceId,
+                config,
+                photo,
+            ),
+        )
+        val appearance =
+            WidgetAppearance.resolve(
+                context,
+                state,
+                config.background,
+                photoInstanceId,
+            )
+        assertEquals(photo.tone, appearance.tone)
+        assertEquals(photo.scrim, appearance.scrim)
+        assertNotNull(appearance.image)
+
+        val mainViews =
+            NiceDayWidgetProvider.buildRemoteViews(
+                context = context,
+                content = buildWidgetContent(state.main, today),
+                appearance = appearance,
+                height = 220,
+            ).apply(context, FrameLayout(context))
+        val agendaViews =
+            AgendaWidgetProvider.buildRemoteViews(
+                context = context,
+                content = buildAgendaContent(state.agenda, today),
+                heightDp = 250,
+                fontScale = 1f,
+                appearance = appearance,
+            ).apply(context, FrameLayout(context))
+
+        assertEquals(
+            View.VISIBLE,
+            mainViews.findViewById<View>(R.id.widget_background_image).visibility,
+        )
+        assertEquals(
+            View.VISIBLE,
+            agendaViews.findViewById<View>(R.id.agenda_widget_background_image).visibility,
+        )
+    }
+
+    @Test
+    fun missingInitialSnapshotUsesMoonNight() {
+        val appearance =
+            WidgetAppearance.resolve(
+                context,
+                WidgetState.empty,
+            )
+
+        assertEquals(WidgetBackgroundTone.DARK, appearance.tone)
+        assertEquals(65, appearance.scrim)
+        assertNotNull(appearance.image)
+        assertEquals(0x41000000, appearance.scrimColor())
+    }
+
     private fun payload(
         id: String,
         tone: WidgetBackgroundTone,
@@ -328,5 +459,7 @@ class WidgetBackgroundInstrumentedTest {
         private val photoId = "photo-" + "a".repeat(64)
         private val firstPhotoId = "photo-" + "b".repeat(64)
         private val secondPhotoId = "photo-" + "c".repeat(64)
+        private const val presetInstanceId = 918_273_647
+        private const val photoInstanceId = 918_273_648
     }
 }

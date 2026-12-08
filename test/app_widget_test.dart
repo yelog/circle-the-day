@@ -37,14 +37,46 @@ void main() {
     await tester.tap(find.byKey(const Key('add-event')));
     await tester.pumpAndSettle();
     expect(find.text('添加日子'), findsOneWidget);
+    expect(find.text('预产期'), findsNothing);
+    expect(find.text('不重复'), findsOneWidget);
 
     await tester.enterText(find.byKey(const Key('event-title')), '冬日旅行');
     await tester.tap(find.byKey(const Key('save-event')));
     await tester.pumpAndSettle();
 
     expect(repository.events.single.title, '冬日旅行');
+    expect(repository.events.single.type, DayEventType.countdown);
     expect(repository.pinnedId, repository.events.single.id);
 
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('添加按月发薪日，编辑时保留重复规则与名字', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = EventRepository(MemoryEventStorage());
+    await repository.load();
+    await tester.pumpWidget(
+      NiceDayApp(repository: repository, now: () => DateTime(2026, 12, 31)),
+    );
+    await tester.tap(find.byKey(const Key('add-event')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('event-title')), '发薪日');
+    await tester.tap(find.text('按月重复'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save-event')));
+    await tester.pumpAndSettle();
+    expect(repository.pinnedEvent!.type, DayEventType.monthly);
+    await tester.tap(find.byType(DayCard));
+    await tester.pumpAndSettle();
+    expect(find.text('每月 31 日'), findsWidgets);
+    await tester.ensureVisible(find.text('编辑'));
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+    final preview = tester.widget<DayCard>(find.byType(DayCard));
+    expect(preview.event!.type, DayEventType.monthly);
+    expect(preview.event!.title, '发薪日');
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -80,7 +112,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('add-event')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('生日 / 纪念日'));
+    await tester.tap(find.text('按年重复'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('生日').first);
     await tester.pumpAndSettle();

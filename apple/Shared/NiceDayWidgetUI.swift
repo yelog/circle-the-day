@@ -1,5 +1,6 @@
 import AppIntents
 import SwiftUI
+import UniformTypeIdentifiers
 import WidgetKit
 
 struct NiceDayWidgetEntry: TimelineEntry {
@@ -14,13 +15,21 @@ struct NiceDayAgendaEntry: TimelineEntry {
     let background: NiceDayWidgetArtwork?
 }
 
+private func placeholderArtwork() -> NiceDayWidgetArtwork? {
+    NiceDayWidgetBackgroundResolver.artwork(
+        for: .follow,
+        photoData: nil,
+        snapshot: .empty
+    )
+}
+
 struct NiceDayWidgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> NiceDayWidgetEntry {
         let now = Date()
         return NiceDayWidgetEntry(
             date: now,
             card: NiceDayWidgetDocument.year.card(on: now),
-            background: nil
+            background: placeholderArtwork()
         )
     }
 
@@ -30,18 +39,27 @@ struct NiceDayWidgetProvider: TimelineProvider {
         completion(NiceDayWidgetEntry(
             date: now,
             card: snapshot.document.card(on: now),
-            background: snapshot.artwork
+            background: NiceDayWidgetBackgroundResolver.artwork(
+                for: .follow,
+                photoData: nil,
+                snapshot: snapshot
+            )
         ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NiceDayWidgetEntry>) -> Void) {
         let snapshot = NiceDayWidgetStore.snapshot()
+        let artwork = NiceDayWidgetBackgroundResolver.artwork(
+            for: .follow,
+            photoData: nil,
+            snapshot: snapshot
+        )
         let timeZone = TimeZone.current
         let entries = NiceDayWidgetTimeline.instants(from: Date(), in: timeZone).map {
             NiceDayWidgetEntry(
                 date: $0,
                 card: snapshot.document.card(on: $0, in: timeZone),
-                background: snapshot.artwork
+                background: artwork
             )
         }
         completion(Timeline(entries: entries, policy: .atEnd))
@@ -51,27 +69,40 @@ struct NiceDayWidgetProvider: TimelineProvider {
 struct NiceDayAgendaProvider: TimelineProvider {
     func placeholder(in context: Context) -> NiceDayAgendaEntry {
         let now = Date()
-        return entry(for: now, payload: .preview(on: now), background: nil)
+        return entry(for: now, payload: .preview(on: now), background: placeholderArtwork())
     }
 
     func getSnapshot(in context: Context, completion: @escaping (NiceDayAgendaEntry) -> Void) {
         let now = Date()
         if context.isPreview {
-            completion(entry(for: now, payload: .preview(on: now), background: nil))
+            completion(entry(for: now, payload: .preview(on: now), background: placeholderArtwork()))
             return
         }
         let snapshot = NiceDayWidgetStore.snapshot()
-        completion(entry(for: now, payload: snapshot.document, background: snapshot.artwork))
+        completion(entry(
+            for: now,
+            payload: snapshot.document,
+            background: NiceDayWidgetBackgroundResolver.artwork(
+                for: .follow,
+                photoData: nil,
+                snapshot: snapshot
+            )
+        ))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<NiceDayAgendaEntry>) -> Void) {
         let snapshot = NiceDayWidgetStore.snapshot()
+        let artwork = NiceDayWidgetBackgroundResolver.artwork(
+            for: .follow,
+            photoData: nil,
+            snapshot: snapshot
+        )
         let timeZone = TimeZone.current
         let entries = NiceDayWidgetTimeline.instants(from: Date(), in: timeZone).map {
             entry(
                 for: $0,
                 payload: snapshot.document,
-                background: snapshot.artwork,
+                background: artwork,
                 timeZone: timeZone
             )
         }
@@ -245,7 +276,7 @@ private struct WidgetPaper: View {
     }
 
     var body: some View {
-        if #available(iOS 17.0, macOS 14.0, *) {
+        if #available(iOS 17.2, macOS 14.2, *) {
             content.containerBackground(for: .widget) {
                 WidgetBackgroundSurface(artwork: background, colorScheme: colorScheme)
             }
@@ -373,7 +404,7 @@ private struct WidgetAgendaPaper: View {
     }
 
     var body: some View {
-        if #available(iOS 17.0, macOS 14.0, *) {
+        if #available(iOS 17.2, macOS 14.2, *) {
             content.containerBackground(for: .widget) {
                 WidgetBackgroundSurface(artwork: background, colorScheme: colorScheme)
             }
@@ -710,12 +741,36 @@ struct NiceDayWidgetDayQuery: EntityStringQuery {
 }
 
 @available(iOS 17.0, macOS 14.0, *)
+extension NiceDayWidgetBackgroundSelection: AppEnum, @unchecked Sendable {
+    static var typeDisplayRepresentation = TypeDisplayRepresentation(name: "背景")
+    static var caseDisplayRepresentations: [Self: DisplayRepresentation] = [
+        .follow: "跟随主界面",
+        .paper: "纸色",
+        .mist: "雾山",
+        .coast: "潮汐",
+        .dune: "沙丘",
+        .moon: "月夜",
+        .photo: "自选照片",
+    ]
+}
+
+@available(iOS 17.0, macOS 14.0, *)
 struct NiceDayWidgetConfigurationIntent: WidgetConfigurationIntent {
     static var title: LocalizedStringResource = "选择日子"
     static var description = IntentDescription("不选择时继续显示首页主卡。")
 
     @Parameter(title: "显示的日子", description: "留空时显示首页主卡。")
     var day: NiceDayWidgetDayEntity?
+
+    @Parameter(title: "背景", description: "默认跟随主界面的背景。", default: .follow)
+    var background: NiceDayWidgetBackgroundSelection
+
+    @Parameter(
+        title: "自选照片",
+        description: "把背景选为「自选照片」后，使用这里选择的图片。",
+        supportedTypeIdentifiers: ["public.image"]
+    )
+    var photo: IntentFile?
 }
 
 @available(iOS 17.0, macOS 14.0, *)
@@ -728,6 +783,62 @@ struct NiceDayAgendaConfigurationIntent: WidgetConfigurationIntent {
                       .systemMedium: .init(min: 0, max: 3),
                       .systemLarge: .init(min: 0, max: 6)])
     var days: [NiceDayWidgetDayEntity]?
+
+    @Parameter(title: "背景", description: "默认跟随主界面的背景。", default: .follow)
+    var background: NiceDayWidgetBackgroundSelection
+
+    @Parameter(
+        title: "自选照片",
+        description: "把背景选为「自选照片」后，使用这里选择的图片。",
+        supportedTypeIdentifiers: ["public.image"]
+    )
+    var photo: IntentFile?
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+private extension NiceDayWidgetConfigurationIntent {
+    var widgetPhotoData: Data? {
+        resolvedWidgetPhotoData(from: photo, background: background)
+    }
+
+    func artwork(in snapshot: NiceDayWidgetSnapshot) -> NiceDayWidgetArtwork? {
+        NiceDayWidgetBackgroundResolver.artwork(
+            for: background,
+            photoData: widgetPhotoData,
+            snapshot: snapshot
+        )
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+private extension NiceDayAgendaConfigurationIntent {
+    var widgetPhotoData: Data? {
+        resolvedWidgetPhotoData(from: photo, background: background)
+    }
+
+    func artwork(in snapshot: NiceDayWidgetSnapshot) -> NiceDayWidgetArtwork? {
+        NiceDayWidgetBackgroundResolver.artwork(
+            for: background,
+            photoData: widgetPhotoData,
+            snapshot: snapshot
+        )
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, *)
+private func resolvedWidgetPhotoData(
+    from photo: IntentFile?,
+    background: NiceDayWidgetBackgroundSelection
+) -> Data? {
+    guard background == .photo, let photo else { return nil }
+    if let url = photo.fileURL,
+       let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+       size > NiceDayWidgetStore.maximumPickedImageBytes {
+        return nil
+    }
+    let data = photo.data
+    guard data.count <= NiceDayWidgetStore.maximumPickedImageBytes else { return nil }
+    return data
 }
 
 @available(iOS 17.0, macOS 14.0, *)
@@ -739,7 +850,7 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
         return NiceDayWidgetEntry(
             date: now,
             card: NiceDayWidgetDocument.year.card(on: now),
-            background: nil
+            background: placeholderArtwork()
         )
     }
 
@@ -751,12 +862,13 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
         return NiceDayWidgetEntry(
             date: now,
             card: snapshot.document.card(on: now, selectedID: configuration.day?.id),
-            background: snapshot.artwork
+            background: configuration.artwork(in: snapshot)
         )
     }
 
     func timeline(for configuration: Intent, in context: Context) async -> Timeline<NiceDayWidgetEntry> {
         let snapshot = NiceDayWidgetStore.snapshot()
+        let artwork = configuration.artwork(in: snapshot)
         let timeZone = TimeZone.current
         let entries = NiceDayWidgetTimeline.instants(from: Date(), in: timeZone).map {
             NiceDayWidgetEntry(
@@ -766,7 +878,7 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
                     in: timeZone,
                     selectedID: configuration.day?.id
                 ),
-                background: snapshot.artwork
+                background: artwork
             )
         }
         return Timeline(entries: entries, policy: .atEnd)
@@ -779,30 +891,46 @@ struct NiceDayAgendaIntentProvider: AppIntentTimelineProvider {
 
     func placeholder(in context: Context) -> NiceDayAgendaEntry {
         let now = Date()
-        return entry(for: now, document: .preview(on: now), background: nil,
+        return entry(for: now, document: .preview(on: now), background: placeholderArtwork(),
                      configuration: Intent())
     }
 
     func snapshot(for configuration: Intent, in context: Context) async -> NiceDayAgendaEntry {
         let now = Date()
         if context.isPreview && configuration.days?.isEmpty != false {
-            return entry(for: now, document: .preview(on: now), background: nil,
-                         configuration: configuration)
+            let preview = NiceDayWidgetSnapshot(
+                document: .preview(on: now),
+                artwork: nil
+            )
+            let backgroundSnapshot = configuration.background == .follow
+                ? NiceDayWidgetSnapshot.empty
+                : preview
+            return entry(
+                for: now,
+                document: preview.document,
+                background: configuration.artwork(in: backgroundSnapshot),
+                configuration: configuration
+            )
         }
         let snapshot = NiceDayWidgetStore.snapshot()
-        return entry(for: now, document: snapshot.document, background: snapshot.artwork,
-                     configuration: configuration)
+        return entry(
+            for: now,
+            document: snapshot.document,
+            background: configuration.artwork(in: snapshot),
+            configuration: configuration
+        )
     }
 
     func timeline(for configuration: Intent,
                   in context: Context) async -> Timeline<NiceDayAgendaEntry> {
         let snapshot = NiceDayWidgetStore.snapshot()
+        let artwork = configuration.artwork(in: snapshot)
         let timeZone = TimeZone.current
         let entries = NiceDayWidgetTimeline.instants(from: Date(), in: timeZone).map {
             entry(
                 for: $0,
                 document: snapshot.document,
-                background: snapshot.artwork,
+                background: artwork,
                 configuration: configuration,
                 timeZone: timeZone
             )

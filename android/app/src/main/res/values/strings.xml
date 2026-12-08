@@ -29,4 +29,22 @@
     <string name="widget_config_save">完成</string>
     <string name="widget_config_cancel">取消</string>
     <string name="widget_config_save_failed">保存失败，请重试。</string>
+    <string name="widget_background_title">背景</string>
+    <string name="widget_background_help">每个组件单独保存。跟随主界面会使用应用里选择的背景和照片。</string>
+    <string name="widget_background_follow_main">跟随主界面</string>
+    <string name="widget_background_paper">纸色（跟随系统明暗）</string>
+    <string name="widget_background_mist">雾山</string>
+    <string name="widget_background_coast">潮汐</string>
+    <string name="widget_background_dune">沙丘</string>
+    <string name="widget_background_moon">月夜</string>
+    <string name="widget_background_photo">我的照片</string>
+    <string name="widget_background_choose_photo">选择照片</string>
+    <string name="widget_background_change_photo">更换照片</string>
+    <string name="widget_background_photo_hint">先选「我的照片」，再选择一张图片。</string>
+    <string name="widget_background_photo_required">请先选择一张照片。</string>
+    <string name="widget_background_photo_pending">已选择新照片，点完成保存。</string>
+    <string name="widget_background_photo_saved">正在使用已保存的照片。</string>
+    <string name="widget_background_photo_processing">正在处理照片…</string>
+    <string name="widget_background_photo_invalid">无法使用这张图片，请换一张。</string>
+    <string name="widget_background_photo_unavailable">当前设备无法打开图片选择器。</string>
 </resources>

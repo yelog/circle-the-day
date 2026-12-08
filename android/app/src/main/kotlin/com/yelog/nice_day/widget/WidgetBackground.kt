@@ -13,13 +13,36 @@ internal enum class WidgetBackgroundTone(val wireName: String) {
     }
 }
 
+internal enum class WidgetBackgroundPreset(
+    val id: String,
+    val tone: WidgetBackgroundTone,
+    val scrim: Int,
+) {
+    MIST("mist", WidgetBackgroundTone.LIGHT, 104),
+    COAST("coast", WidgetBackgroundTone.LIGHT, 74),
+    DUNE("dune", WidgetBackgroundTone.LIGHT, 77),
+    MOON("moon", WidgetBackgroundTone.DARK, 65),
+    ;
+
+    companion object {
+        fun fromId(id: String): WidgetBackgroundPreset? =
+            entries.firstOrNull { it.id == id }
+    }
+}
+
 internal data class WidgetBackground(
     val id: String,
     val tone: WidgetBackgroundTone,
     val scrim: Int,
 ) {
+    fun toJson(): JSONObject =
+        JSONObject()
+            .put("id", id)
+            .put("tone", tone.wireName)
+            .put("scrim", scrim)
+
     companion object {
-        private val presetIds = setOf("mist", "coast", "dune", "moon")
+        private val presetIds = WidgetBackgroundPreset.entries.map { it.id }.toSet()
         private val photoIdPattern = Regex("""^photo-[0-9a-f]{64}$""")
 
         fun parse(json: JSONObject): WidgetBackground {
@@ -55,6 +78,13 @@ internal data class WidgetBackground(
 
         fun isValidId(id: String): Boolean =
             id in presetIds || photoIdPattern.matches(id)
+
+        fun isPresetId(id: String): Boolean = id in presetIds
+
+        fun isPhotoId(id: String): Boolean = photoIdPattern.matches(id)
+
+        fun fromPreset(preset: WidgetBackgroundPreset): WidgetBackground =
+            WidgetBackground(id = preset.id, tone = preset.tone, scrim = preset.scrim)
     }
 }
 

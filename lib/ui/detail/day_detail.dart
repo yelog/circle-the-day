@@ -5,10 +5,12 @@ import '../../domain/date_math.dart';
 import '../../domain/day_event.dart';
 import '../../domain/event_occurrence.dart';
 import '../../domain/lunar_dates.dart';
+import '../../domain/widget_background.dart';
 import '../app_theme.dart';
 import '../editor/event_editor.dart';
 import '../widgets/countdown_format_picker.dart';
 import '../widgets/day_card.dart';
+import '../widgets/page_background_picker.dart';
 import '../widgets/paper_backdrop.dart';
 import '../widgets/widget_preview_dialog.dart';
 
@@ -37,10 +39,14 @@ class DayDetailPage extends StatelessWidget {
         }
         return Scaffold(
           body: PaperBackdrop(
+            background: repository.detailBackground,
             child: SafeArea(
               child: Column(
                 children: [
                   _MobileDetailHeader(
+                    repository: repository,
+                    today: today,
+                    eventId: event?.id,
                     onClose: () => Navigator.of(context).pop(),
                   ),
                   Expanded(
@@ -64,9 +70,17 @@ class DayDetailPage extends StatelessWidget {
 }
 
 class _MobileDetailHeader extends StatelessWidget {
-  const _MobileDetailHeader({required this.onClose});
+  const _MobileDetailHeader({
+    required this.onClose,
+    required this.repository,
+    required this.today,
+    required this.eventId,
+  });
 
   final VoidCallback onClose;
+  final EventRepository repository;
+  final DateTime today;
+  final String? eventId;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +101,14 @@ class _MobileDetailHeader extends StatelessWidget {
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
+          ),
+          const Spacer(),
+          PageBackgroundButton(
+            repository: repository,
+            target: BackgroundTarget.detail,
+            today: today,
+            previewEventId: eventId,
+            usePinnedPreview: false,
           ),
         ],
       ),
@@ -152,20 +174,40 @@ class DayDetailView extends StatelessWidget {
               if (embedded)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 18),
-                  child: Text(
-                    annual ? '年度进度' : '日子详情',
-                    style: TextStyle(
-                      color: palette.mutedInk,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 1.2,
-                    ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          annual ? '年度进度' : '日子详情',
+                          style: TextStyle(
+                            color: palette.mutedInk,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ),
+                      PageBackgroundButton(
+                        repository: repository,
+                        target: BackgroundTarget.detail,
+                        today: today,
+                        previewEventId: event?.id,
+                        usePinnedPreview: false,
+                      ),
+                    ],
                   ),
                 ),
               if (annual)
-                DayCard.annual(progress: progress!)
+                DayCard.annual(
+                  progress: progress!,
+                  background: repository.detailBackground,
+                )
               else
-                DayCard.event(event: event!, occurrence: occurrence!),
+                DayCard.event(
+                  event: event!,
+                  occurrence: occurrence!,
+                  background: repository.detailBackground,
+                ),
               const SizedBox(height: 24),
               _FactSection(
                 annual: annual,
@@ -266,6 +308,7 @@ class DayDetailView extends StatelessWidget {
       today: today,
       event: event,
       defaultFormat: repository.defaultFormat,
+      background: repository.detailBackground,
       persist: repository.saveEvent,
     );
   }
@@ -377,6 +420,13 @@ class _FactSection extends StatelessWidget {
           current.anniversaryKind == AnniversaryKind.birthday ? '年龄' : '周年',
           result.note,
         ));
+      } else if (current.type == DayEventType.monthly) {
+        facts.add(('起始日期', formatChineseDate(current.date!)));
+        facts.add(('重复', result.note));
+        if (current.date!.day > 28) {
+          facts.add(('短月规则', '当月没有这一天时，按月末计算'));
+        }
+        facts.add(('下一次', formatChineseDate(result.targetDate)));
       } else if (current.type == DayEventType.dueDate) {
         facts.add(('预产日期', formatChineseDate(result.targetDate)));
         facts.add(('当天', '显示“今天”'));

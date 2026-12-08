@@ -58,19 +58,20 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
   String get _instructions {
     final name = _agenda ? '清单' : '主卡';
     if (kIsWeb) {
-      return '在 iPhone、Android 或 Mac 的小组件图库搜索“圈个日子”，选择“$name”。';
+      return '网页版只提供界面预览，没有真实的系统小组件；预览使用主界面背景。';
     }
     final choice = _agenda
         ? '勾选想看的日子。取消全部勾选后，清单会从全部日子中自动显示。'
         : '选择想在这张主卡上显示的日子。';
     return switch (defaultTargetPlatform) {
-      TargetPlatform.iOS => '长按主屏上的“圈个日子 · $name”，点“编辑小组件”。$choice',
+      TargetPlatform.iOS =>
+        '长按主屏上的“圈个日子 · $name”，点“编辑小组件”。$choice 每个小组件可单独选择背景，这里的预览跟随主界面。',
       TargetPlatform.macOS =>
-        '右键点按桌面上的“圈个日子 · $name”，或按住 Control 键点按，选择菜单中的编辑项。$choice',
-      TargetPlatform.android =>
-        '长按主屏空白处，从小组件列表添加“圈个日子”。如需重新配置，可长按已添加的小组件，使用本机桌面提供的编辑选项。',
-      TargetPlatform.windows => '打开置顶小窗，切换到清单，点「编辑清单」选择日子。',
-      _ => '在支持小组件的设备上，从小组件图库添加“圈个日子”。',
+        '右键点按桌面上的“圈个日子 · $name”，或按住 Control 键点按，选择菜单中的编辑项。$choice 每个小组件可单独选择背景，这里的预览跟随主界面。',
+      TargetPlatform.android => '长按主屏空白处，从小组件列表添加“圈个日子”。如需重新配置，可长按已添加的小组件，使用本机桌面提供的编辑选项。每个小组件可单独选择背景，这里的预览跟随主界面。',
+      TargetPlatform.windows =>
+        '打开置顶小窗，切换到清单，点「编辑清单」选择日子。小窗只有一处，可在下方设置背景或跟随主界面。',
+      _ => '此平台没有真实的系统小组件；预览使用主界面背景。',
     };
   }
 
@@ -84,7 +85,11 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
     final palette = AppPalette.of(context);
     final windows = !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final event = widget.repository.eventById(widget.eventId);
-    final background = widget.repository.widgetBackground;
+    final homeBackground = widget.repository.homeBackground;
+    final widgetBackground = windows
+        ? widget.repository.backgroundOverride(BackgroundTarget.widget)
+        : null;
+    final background = widgetBackground ?? homeBackground;
     final canPin =
         !_agenda && hasSystemWidget && widget.repository.pinnedId != event?.id;
     final actionLabel = canPin ? '设为主卡' : '完成';
@@ -168,12 +173,15 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
                       else
                         _mainCard(event, background),
                       const SizedBox(height: 16),
-                      WidgetBackgroundChoices(
-                        selected: background,
-                        onSelected: _busy ? null : _selectPreset,
-                        onPickPhoto: _busy ? null : _pickBackground,
-                      ),
-                      const SizedBox(height: 12),
+                      if (windows) ...[
+                        WidgetBackgroundChoices(
+                          selected: widgetBackground,
+                          onSelected: _busy ? null : _selectBackground,
+                          onPickPhoto: _busy ? null : _pickBackground,
+                          inherited: homeBackground,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       if (!_agenda && hasSystemWidget)
                         Text(canPin ? '可将这张卡设为首页默认主卡。' : '这是当前首页默认主卡。'),
                       Text(
@@ -299,21 +307,19 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
     );
   }
 
-  void _selectPreset(WidgetBackground background) {
-    if (background == widget.repository.widgetBackground && _error == null) {
-      return;
-    }
+  void _selectBackground(WidgetBackground? background) {
     _run(
-      () => widget.repository.setWidgetBackground(background),
+      () =>
+          widget.repository.setBackground(BackgroundTarget.widget, background),
       '背景保存失败，请重试。',
     );
   }
 
   Future<void> _pickBackground() => _run(() async {
-    final photo = await widget.pickPhoto();
-    if (mounted && photo != null) {
-      await widget.repository.setWidgetBackground(photo);
-    }
+    await widget.repository.pickBackgroundPhoto(
+      BackgroundTarget.widget,
+      widget.pickPhoto,
+    );
   }, '照片设置失败，请重新选图。');
 
   Future<void> _run(Future<void> Function() action, String failure) async {

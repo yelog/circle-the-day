@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -12,11 +13,16 @@ import 'package:nice_day/platform/widget_photo_picker.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('旧记录使用纸色，每个内置背景都能从离线安装包解码', () async {
+  test('没有旧选择时默认月夜，每个内置背景都能从离线安装包解码', () async {
     final store = MemoryEventStorage('{"version":1,"events":[]}');
     final repository = EventRepository(store);
     await repository.load();
-    expect(repository.widgetBackground.isPaper, isTrue);
+    expect(repository.homeBackground, WidgetBackground.moon);
+    expect(repository.detailBackground, WidgetBackground.moon);
+    expect(repository.widgetBackground, WidgetBackground.moon);
+    expect(repository.backgroundOverride(BackgroundTarget.home), isNull);
+    expect(repository.backgroundOverride(BackgroundTarget.detail), isNull);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
     for (final background in WidgetBackground.builtIns) {
       final data = await rootBundle.load(background.assetPath!);
       final codec = await ui.instantiateImageCodec(Uint8List.sublistView(data));
@@ -33,10 +39,11 @@ void main() {
       );
       frame.image.dispose();
       codec.dispose();
-      await repository.setWidgetBackground(background);
+      await repository.setBackground(BackgroundTarget.widget, background);
       final reopened = EventRepository(store);
       await reopened.load();
       expect(reopened.widgetBackground, background);
+      expect(reopened.homeBackground, WidgetBackground.moon);
     }
   }, testOn: 'vm');
 
@@ -67,7 +74,10 @@ void main() {
     ]) {
       await repository.setWidgetBackground(choice);
       final saved = jsonDecode(storage.value!) as Map;
-      expect(saved.remove('widgetBackground'), choice.toJson());
+      expect(
+        saved.remove('widgetBackgroundOverride'),
+        choice.toJson(includePaper: true),
+      );
       expect(saved, original);
     }
   });
@@ -95,6 +105,7 @@ void main() {
       reopened.widgetBackground.photoBytes,
       orderedEquals(photo.photoBytes!),
     );
+    expect(reopened.homeBackground, WidgetBackground.moon);
     await reopened.setWidgetBackground(WidgetBackground.paper);
     expect(await store.readPhoto(photo.id), isNull);
     await reopened.load();
@@ -119,8 +130,262 @@ void main() {
     await repository.setWidgetBackground(photo);
     await store.writePhoto(photo.id, Uint8List.fromList([1, 2, 3]));
     await repository.load();
-    expect(repository.widgetBackground.isPaper, isTrue);
+    expect(repository.widgetBackground, WidgetBackground.moon);
     expect(repository.isLoaded, isTrue);
+  });
+
+  test('旧 widgetBackground 仅在无新 home 记录时迁移为主界面背景', () async {
+    final legacy = WidgetBackground.builtIns.first;
+    final store = MemoryEventStorage(
+      jsonEncode({
+        'version': 1,
+        'events': [],
+        'widgetBackground': legacy.toJson(),
+      }),
+    );
+    final repository = EventRepository(store);
+    await repository.load();
+    expect(repository.homeBackground, legacy);
+    expect(repository.detailBackground, legacy);
+    expect(repository.widgetBackground, legacy);
+    expect(repository.backgroundOverride(BackgroundTarget.home), legacy);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
+    final migrated = jsonDecode(store.value!) as Map;
+    expect(migrated['homeBackground'], legacy.toJson());
+    expect(migrated.containsKey('widgetBackground'), isFalse);
+
+    await repository.setBackground(
+      BackgroundTarget.widget,
+      WidgetBackground.moon,
+    );
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.homeBackground, legacy);
+    expect(reopened.detailBackground, legacy);
+    expect(reopened.widgetBackground, WidgetBackground.moon);
+    final saved = jsonDecode(store.value!) as Map;
+    expect(saved['widgetBackgroundOverride'], WidgetBackground.moon.toJson());
+    expect(saved.containsKey('widgetBackground'), isFalse);
+  });
+
+  test('已有新 home 记录时忽略旧键，清除 home 后不会重新迁移', () async {
+    final legacy = WidgetBackground.builtIns.first;
+    final home = WidgetBackground.builtIns[2];
+    final store = MemoryEventStorage(
+      jsonEncode({
+        'version': 1,
+        'events': [],
+        'homeBackground': home.toJson(),
+        'widgetBackground': legacy.toJson(),
+      }),
+    );
+    final repository = EventRepository(store);
+    await repository.load();
+    expect(repository.homeBackground, home);
+    expect(repository.detailBackground, home);
+    expect(repository.widgetBackground, home);
+    expect(repository.backgroundOverride(BackgroundTarget.home), home);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
+
+    await repository.setBackground(BackgroundTarget.home, null);
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.homeBackground, WidgetBackground.moon);
+    expect(reopened.detailBackground, WidgetBackground.moon);
+    expect(reopened.widgetBackground, WidgetBackground.moon);
+    expect(reopened.backgroundOverride(BackgroundTarget.home), isNull);
+  });
+
+  test('home/detail/widget 可分别保留显式值，null 清除后继续跟随 home', () async {
+    final store = MemoryEventStorage();
+    final repository = EventRepository(store);
+    await repository.load();
+    final coast = WidgetBackground.builtIns[1];
+    final dune = WidgetBackground.builtIns[2];
+    final mist = WidgetBackground.builtIns.first;
+
+    await repository.setBackground(
+      BackgroundTarget.home,
+      WidgetBackground.paper,
+    );
+    expect(repository.homeBackground, WidgetBackground.paper);
+    expect(repository.detailBackground, WidgetBackground.paper);
+    expect(repository.widgetBackground, WidgetBackground.paper);
+    expect(
+      repository.backgroundOverride(BackgroundTarget.home),
+      WidgetBackground.paper,
+    );
+    expect((jsonDecode(store.value!) as Map)['homeBackground'], {
+      'id': 'paper',
+    });
+
+    await repository.setBackground(BackgroundTarget.detail, mist);
+    await repository.setBackground(BackgroundTarget.widget, dune);
+    await repository.setBackground(BackgroundTarget.home, coast);
+    expect(repository.homeBackground, coast);
+    expect(repository.detailBackground, mist);
+    expect(repository.widgetBackground, dune);
+
+    await repository.setBackground(BackgroundTarget.detail, null);
+    await repository.setBackground(BackgroundTarget.widget, null);
+    expect(repository.detailBackground, coast);
+    expect(repository.widgetBackground, coast);
+    expect(repository.backgroundOverride(BackgroundTarget.detail), isNull);
+    expect(repository.backgroundOverride(BackgroundTarget.widget), isNull);
+
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.homeBackground, coast);
+    expect(reopened.backgroundOverride(BackgroundTarget.home), coast);
+
+    await reopened.setBackground(BackgroundTarget.home, null);
+    expect(reopened.homeBackground, WidgetBackground.moon);
+    expect(reopened.detailBackground, WidgetBackground.moon);
+    expect(reopened.widgetBackground, WidgetBackground.moon);
+  });
+
+  test('多个目标的自选照片互不误删，切换后只清理无引用副本', () async {
+    final first = WidgetBackground.photo(
+      Uint8List.fromList([1, 2, 3]),
+      isDark: true,
+      scrim: 90,
+    );
+    final second = WidgetBackground.photo(
+      Uint8List.fromList([4, 5, 6]),
+      isDark: false,
+      scrim: 64,
+    );
+    final store = MemoryEventStorage();
+    final repository = EventRepository(store);
+    await repository.load();
+
+    await repository.setBackground(BackgroundTarget.home, first);
+    await repository.setBackground(BackgroundTarget.detail, second);
+    expect(await store.readPhoto(first.id), isNotNull);
+    expect(await store.readPhoto(second.id), isNotNull);
+
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.homeBackground, first);
+    expect(reopened.detailBackground, second);
+    expect(reopened.widgetBackground, first);
+
+    await reopened.setBackground(BackgroundTarget.home, WidgetBackground.paper);
+    expect(await store.readPhoto(first.id), isNull);
+    expect(await store.readPhoto(second.id), isNotNull);
+    expect(reopened.detailBackground, second);
+    expect(reopened.widgetBackground, WidgetBackground.paper);
+
+    await reopened.setBackground(BackgroundTarget.detail, null);
+    expect(await store.readPhoto(second.id), isNull);
+    expect(reopened.detailBackground, WidgetBackground.paper);
+  });
+
+  test('读照片暂时失败时保留磁盘引用，后续保存也不会误删', () async {
+    final photo = WidgetBackground.photo(
+      Uint8List.fromList([13, 14, 15]),
+      isDark: true,
+      scrim: 88,
+    );
+    final store = _ReadFailStorage();
+    final repository = EventRepository(store);
+    await repository.load();
+    await repository.setBackground(BackgroundTarget.home, photo);
+
+    store.failRead = true;
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.homeBackground, WidgetBackground.moon);
+
+    await reopened.setBackground(
+      BackgroundTarget.detail,
+      WidgetBackground.paper,
+    );
+    store.failRead = false;
+    expect(await store.readPhoto(photo.id), isNotNull);
+
+    final recovered = EventRepository(store);
+    await recovered.load();
+    expect(recovered.homeBackground, photo);
+    expect(recovered.detailBackground, WidgetBackground.paper);
+  });
+
+  test('选图取消不改背景，保存失败保留旧选择并清理新照片', () async {
+    final store = _FallibleStorage();
+    final repository = EventRepository(store);
+    await repository.load();
+    final preset = WidgetBackground.builtIns.first;
+    await repository.setBackground(BackgroundTarget.home, preset);
+
+    await repository.pickBackgroundPhoto(
+      BackgroundTarget.detail,
+      () async => null,
+    );
+    expect(repository.backgroundOverride(BackgroundTarget.detail), isNull);
+    expect(repository.detailBackground, preset);
+    expect(store.pendingTarget, isNull);
+
+    final photo = WidgetBackground.photo(
+      Uint8List.fromList([7, 8, 9]),
+      isDark: true,
+      scrim: 120,
+    );
+    store.failNext = true;
+    await expectLater(
+      repository.pickBackgroundPhoto(
+        BackgroundTarget.detail,
+        () async => photo,
+      ),
+      throwsStateError,
+    );
+    expect(repository.backgroundOverride(BackgroundTarget.detail), isNull);
+    expect(repository.detailBackground, preset);
+    expect(await store.readPhoto(photo.id), isNull);
+    expect(store.pendingTarget, isNull);
+
+    await repository.pickBackgroundPhoto(
+      BackgroundTarget.detail,
+      () async => photo,
+    );
+    expect(repository.detailBackground, photo);
+    expect(repository.homeBackground, preset);
+    expect(store.pendingTarget, isNull);
+  });
+
+  test('Android 丢失选图后按原目标恢复', () async {
+    final store = MemoryEventStorage();
+    final repository = EventRepository(store);
+    await repository.load();
+    final preset = WidgetBackground.builtIns.first;
+    await repository.setBackground(BackgroundTarget.home, preset);
+
+    final interrupted = Completer<WidgetBackground?>();
+    final stalePick = repository.pickBackgroundPhoto(
+      BackgroundTarget.detail,
+      () => interrupted.future,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(store.pendingTarget, BackgroundTarget.detail.name);
+
+    final restarted = EventRepository(store);
+    await restarted.load();
+    expect(restarted.pendingBackgroundTarget, BackgroundTarget.detail);
+    interrupted.complete(null);
+    await stalePick;
+
+    final photo = WidgetBackground.photo(
+      Uint8List.fromList([10, 11, 12]),
+      isDark: false,
+      scrim: 70,
+    );
+    await restarted.pickBackgroundPhoto(
+      restarted.pendingBackgroundTarget!,
+      () async => photo,
+    );
+    expect(restarted.homeBackground, preset);
+    expect(restarted.detailBackground, photo);
+    expect(restarted.widgetBackground, preset);
+    expect(store.pendingTarget, isNull);
   });
 
   test('高反差照片上的清单强调文字也能读清，透明处按白底处理', () async {
@@ -222,5 +487,15 @@ class _FallibleStorage extends MemoryEventStorage {
       throw StateError('无法保存');
     }
     await super.write(value);
+  }
+}
+
+class _ReadFailStorage extends MemoryEventStorage {
+  bool failRead = false;
+
+  @override
+  Future<Uint8List?> readPhoto(String id) async {
+    if (failRead) throw Exception('暂时无法读取照片');
+    return super.readPhoto(id);
   }
 }

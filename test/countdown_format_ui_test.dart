@@ -50,6 +50,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.byTooltip('默认倒计时格式'));
+    expect(find.text('6 周 3 天'), findsOneWidget);
+    expect(find.text('1 个月 14 天'), findsOneWidget);
     await choose(tester, '周和天');
     expect(
       tester.widget<DayCard>(find.byType(DayCard)).occurrence!.compactValue,
