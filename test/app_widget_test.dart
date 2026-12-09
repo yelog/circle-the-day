@@ -51,6 +51,39 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('删除年度进度后首页隐藏并在重启后保持', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final storage = MemoryEventStorage();
+    final repository = EventRepository(storage);
+    await repository.load();
+    await tester.pumpWidget(
+      NiceDayApp(repository: repository, now: () => DateTime(2026, 12, 6, 10)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('今年还剩'), findsOneWidget);
+    await tester.tap(find.byType(DayCard).first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('删除年度进度'));
+    await tester.tap(find.text('删除年度进度'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除年度进度？'), findsOneWidget);
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+
+    expect(repository.annualProgressVisible, isFalse);
+    expect(find.text('今年还剩'), findsNothing);
+    expect(find.text('从今天开始'), findsOneWidget);
+
+    final reopened = EventRepository(storage);
+    await reopened.load();
+    expect(reopened.annualProgressVisible, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('添加按月发薪日，编辑时保留重复规则与名字', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -421,7 +454,7 @@ void main() {
       of: find.byType(AgendaCard),
       matching: find.text(label),
     );
-    expect(rowText('另 5 项'), findsOneWidget);
+    expect(rowText('另 6 项'), findsOneWidget);
     expect(rowText('共 8 项'), findsNothing);
     expect(rowText('今年还剩 24 天'), findsNothing);
     expect(rowText('今天'), findsNWidgets(2));
@@ -435,7 +468,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(rowText('旅行'), findsOneWidget);
     expect(rowText('2 周 1 天'), findsOneWidget);
-    expect(rowText('另 2 项'), findsOneWidget);
+    expect(rowText('另 3 项'), findsOneWidget);
     expect(rowText('今年还剩 24 天'), findsOneWidget);
     expect(rowText('年假'), findsNothing);
     expect(rowText('过期'), findsNothing);

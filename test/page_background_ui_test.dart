@@ -10,6 +10,7 @@ import 'package:nice_day/domain/day_event.dart';
 import 'package:nice_day/domain/widget_background.dart';
 import 'package:nice_day/ui/detail/day_detail.dart';
 import 'package:nice_day/ui/widgets/day_card.dart';
+import 'package:nice_day/ui/widgets/event_tile.dart';
 import 'package:nice_day/ui/widgets/paper_card.dart';
 import 'package:nice_day/ui/widgets/paper_backdrop.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -181,6 +182,64 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('每个日子详情背景独立，未设置时回退全局详情背景', (tester) async {
+    _setSurface(tester, const Size(1180, 800));
+    final repository = EventRepository(MemoryEventStorage());
+    await repository.load();
+    final global = WidgetBackground.builtIns[0];
+    final cover = WidgetBackground.builtIns[1];
+    await repository.setBackground(BackgroundTarget.home, _moon);
+    await repository.setBackground(BackgroundTarget.detail, global);
+    for (final id in ['旅行', '生日']) {
+      await repository.saveEvent(
+        DayEvent(
+          id: id,
+          title: id,
+          type: DayEventType.countdown,
+          createdAt: _today,
+          date: DateTime(2026, 12, 25),
+        ),
+        pinIfFirst: true,
+      );
+    }
+    await repository.setBackground(
+      BackgroundTarget.detail,
+      cover,
+      coverEventId: '旅行',
+    );
+
+    await _pumpApp(tester, repository: repository);
+    expect(_backdropFor(tester, find.byType(DayDetailView)).background, cover);
+    expect(tester.widget<DayCard>(find.byType(DayCard).last).background, cover);
+
+    await _tapVisible(tester, find.widgetWithText(EventTile, '生日'));
+    expect(_backdropFor(tester, find.byType(DayDetailView)).background, global);
+    expect(
+      tester.widget<DayCard>(find.byType(DayCard).last).background,
+      global,
+    );
+
+    await _tapVisible(tester, find.byTooltip('日子背景'));
+    _expectPicker(
+      tester,
+      title: '日子背景',
+      hasFollowHome: true,
+      followLabel: '跟随页面',
+    );
+    await _tapVisible(tester, find.text(cover.label));
+
+    expect(repository.eventCover('生日'), cover);
+    expect(repository.detailBackground, global);
+    expect(_backdropFor(tester, find.byType(DayDetailView)).background, cover);
+
+    await _tapVisible(tester, find.text('关闭'));
+    await _tapVisible(tester, find.byTooltip('日子背景'));
+    await _tapVisible(tester, find.text('跟随页面'));
+    expect(repository.eventCover('生日'), isNull);
+    expect(_backdropFor(tester, find.byType(DayDetailView)).background, global);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('首页与详情主卡使用各自的封面背景', (tester) async {
     _setSurface(tester, const Size(390, 844));
     final repository = EventRepository(MemoryEventStorage());
@@ -213,6 +272,58 @@ void main() {
       (detailCard.backgroundImage!.image as AssetImage).assetName,
       detail.assetPath,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('日子封面同步到手机和宽屏首页主卡，取消后各自跟随页面', (tester) async {
+    _setSurface(tester, const Size(390, 844));
+    final storage = MemoryEventStorage();
+    final repository = EventRepository(storage);
+    await repository.load();
+    final detail = WidgetBackground.builtIns[0];
+    final cover = WidgetBackground.builtIns[1];
+    await repository.setBackground(BackgroundTarget.detail, detail);
+    for (final id in ['旅行', '生日']) {
+      await repository.saveEvent(
+        DayEvent(
+          id: id,
+          title: id,
+          type: DayEventType.countdown,
+          createdAt: _today,
+          date: DateTime(2026, 12, 25),
+        ),
+        pinIfFirst: true,
+      );
+    }
+    await _pumpApp(tester, repository: repository);
+    final cards = find.byType(DayCard);
+    await _tapVisible(tester, cards);
+    await _tapVisible(tester, find.text('日子封面'));
+    await _tapVisible(tester, find.text(cover.label));
+    await _tapVisible(tester, find.text('关闭'));
+    expect(tester.widget<DayCard>(cards).background, cover);
+    await _tapVisible(tester, find.byTooltip('返回'));
+    expect(tester.widget<DayCard>(cards).background, cover);
+    expect(_backdropFor(tester, cards).background, _moon);
+
+    await repository.pin('生日');
+    await tester.pumpAndSettle();
+    expect(tester.widget<DayCard>(cards).background, _moon);
+    await repository.pin('旅行');
+    await tester.pumpWidget(const SizedBox.shrink());
+    _setSurface(tester, const Size(1180, 800));
+    await _pumpApp(tester, repository: EventRepository(storage));
+    expect(tester.widgetList<DayCard>(cards).map((card) => card.background), [
+      cover,
+      cover,
+    ]);
+    await _tapVisible(tester, find.text('日子封面'));
+    await _tapVisible(tester, find.text('跟随页面'));
+    await _tapVisible(tester, find.text('关闭'));
+    expect(tester.widgetList<DayCard>(cards).map((card) => card.background), [
+      _moon,
+      detail,
+    ]);
     expect(tester.takeException(), isNull);
   });
 
@@ -359,6 +470,7 @@ void _expectPicker(
   WidgetTester tester, {
   required String title,
   required bool hasFollowHome,
+  String followLabel = _followHomeLabel,
 }) {
   final dialog = find.byType(Dialog);
   expect(dialog, findsOneWidget);
@@ -367,7 +479,7 @@ void _expectPicker(
     findsOneWidget,
   );
   expect(
-    find.descendant(of: dialog, matching: find.text(_followHomeLabel)),
+    find.descendant(of: dialog, matching: find.text(followLabel)),
     hasFollowHome ? findsOneWidget : findsNothing,
   );
   for (final preset in [WidgetBackground.paper, ...WidgetBackground.builtIns]) {

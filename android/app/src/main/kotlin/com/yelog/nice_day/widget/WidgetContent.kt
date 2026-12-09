@@ -11,6 +11,7 @@ internal data class WidgetContent(
     val valueSizeSp: Float = 40f,
     val progress: Int? = null,
     val progressMax: Int = 100,
+    val eventId: String? = null,
 ) {
     val spokenValue: String
         get() =
@@ -71,11 +72,24 @@ internal fun buildWidgetContent(
 ): WidgetContent =
     when (config?.kind) {
         null, WidgetKind.YEAR -> annualContent(today, yearFormat)
+        WidgetKind.EMPTY -> emptyContent()
         WidgetKind.COUNTDOWN, WidgetKind.MONTHLY -> countdownContent(config, today)
         WidgetKind.DUE -> dueContent(config, today)
         WidgetKind.ANNIVERSARY -> anniversaryContent(config, today)
         WidgetKind.LUNAR -> lunarContent(config, today)
     }
+
+private fun emptyContent(): WidgetContent =
+    WidgetContent(
+        kindLabel = "",
+        title = "圈个日子",
+        eyebrow = "还没有日子",
+        value = "添加",
+        unit = "",
+        footerDate = "打开 App 添加",
+        footerNote = "",
+        valueSizeSp = 30f,
+    )
 
 private fun annualContent(
     today: CalendarDate,
@@ -127,6 +141,7 @@ private fun countdownContent(config: WidgetConfig, today: CalendarDate): WidgetC
         footerDate = target.chineseLabel(),
         footerNote = if (monthly) "每月 ${start.day} 日" else "目标日期",
         valueSizeSp = if (delta == 0) 32f else 40f,
+        eventId = config.id,
     )
 }
 
@@ -152,6 +167,7 @@ private fun dueContent(config: WidgetConfig, today: CalendarDate): WidgetContent
         footerDate = target.chineseLabel(),
         footerNote = "预产日期",
         valueSizeSp = if (delta == 0) 32f else 40f,
+        eventId = config.id,
     )
 }
 
@@ -178,6 +194,7 @@ private fun anniversaryContent(config: WidgetConfig, today: CalendarDate): Widge
         footerDate = target.chineseLabel(),
         footerNote = if (years > 0) "$years 周年" else "起点",
         valueSizeSp = if (delta == 0) 32f else 40f,
+        eventId = config.id,
     )
 }
 
@@ -194,6 +211,7 @@ private fun lunarContent(config: WidgetConfig, today: CalendarDate): WidgetConte
             footerDate = "",
             footerNote = "更新农历日期",
             valueSizeSp = 26f,
+            eventId = config.id,
         )
     val delta = daysBetween(today, target)
     return eventContent(
@@ -209,6 +227,7 @@ private fun lunarContent(config: WidgetConfig, today: CalendarDate): WidgetConte
         footerDate = target.chineseLabel(),
         footerNote = kindLabel,
         valueSizeSp = if (delta == 0) 32f else 40f,
+        eventId = config.id,
     )
 }
 
@@ -220,6 +239,7 @@ private fun eventContent(
     footerDate: String,
     footerNote: String,
     valueSizeSp: Float,
+    eventId: String?,
 ): WidgetContent =
     WidgetContent(
         kindLabel = kindLabel,
@@ -230,4 +250,5 @@ private fun eventContent(
         footerDate = footerDate,
         footerNote = footerNote,
         valueSizeSp = valueSizeSp,
+        eventId = eventId,
     )

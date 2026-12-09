@@ -7,9 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/compact_agenda_selection.dart';
 import '../../data/event_repository.dart';
 import '../../domain/date_math.dart';
+import '../../domain/day_event.dart';
 import '../../domain/event_occurrence.dart';
 import '../../domain/widget_background.dart';
 import '../../platform/home_widget.dart';
+import '../../platform/widget_deep_link.dart';
 import '../app_theme.dart';
 import '../detail/day_detail.dart';
 import '../editor/event_editor.dart';
@@ -32,6 +34,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
+  static const _detailRouteName = '/day-detail';
+
   late final ValueNotifier<DateTime> _day;
   final _publisher = HomeWidgetPublisher();
   DateTime get _today => _day.value;
@@ -46,6 +50,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _day = ValueNotifier(dateOnly(widget.now()));
     _selectedEventId = widget.repository.pinnedId;
     widget.repository.addListener(_publishWidget);
+    WidgetDeepLink.listen(_openWidgetEvent);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_consumeWidgetEvent());
+    });
     _publishWidget();
     _scheduleMidnight();
   }
@@ -54,6 +62,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.repository.removeListener(_publishWidget);
+    WidgetDeepLink.stop();
     _day.dispose();
     _midnightTimer?.cancel();
     super.dispose();
@@ -83,8 +92,49 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       background: widget.repository.homeBackground,
       defaultFormat: widget.repository.defaultFormat,
       yearFormatOverride: widget.repository.yearFormatOverride,
+      annualProgressVisible: widget.repository.annualProgressVisible,
     ),
   );
+
+  Future<void> _consumeWidgetEvent() async {
+    final eventId = await WidgetDeepLink.takePendingEventId();
+    if (!mounted || eventId == null) return;
+    _openWidgetEvent(eventId);
+  }
+
+  void _openWidgetEvent(String eventId) {
+    if (!mounted) return;
+    if (eventId == annualProgressEventId) {
+      if (!widget.repository.annualProgressVisible) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(const SnackBar(content: Text('年度进度已删除')));
+        });
+        return;
+      }
+      if (MediaQuery.sizeOf(context).width >= 900) {
+        setState(() => _selectedEventId = null);
+        return;
+      }
+      unawaited(_openDetail(null));
+      return;
+    }
+    if (widget.repository.eventById(eventId) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(const SnackBar(content: Text('这个日子已经不存在')));
+      });
+      return;
+    }
+    if (MediaQuery.sizeOf(context).width >= 900) {
+      if (_selectedEventId == eventId) return;
+      setState(() => _selectedEventId = eventId);
+      return;
+    }
+    unawaited(_openDetail(eventId));
+  }
 
   void _chooseDefaultFormat() => changeStoredCountdownFormat(
     context,
@@ -186,7 +236,10 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         const VerticalDivider(width: 1),
         Expanded(
           child: PaperBackdrop(
-            background: widget.repository.detailBackground,
+            background: widget.repository.cardBackground(
+              _selectedEventId,
+              widget.repository.detailBackground,
+            ),
             child: SafeArea(
               left: false,
               child: DayDetailView(
@@ -231,19 +284,24 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                 onFormat: _chooseDefaultFormat,
               ),
               const SizedBox(height: 20),
-              if (pinned == null)
-                DayCard.annual(
-                  progress: progress,
-                  onTap: () => _openDetail(null),
-                  background: widget.repository.homeBackground,
-                )
-              else
+              if (pinned == null) ...[
+                if (widget.repository.annualProgressVisible)
+                  DayCard.annual(
+                    progress: progress,
+                    onTap: () => _openDetail(null),
+                    background: widget.repository.homeBackground,
+                  ),
+              ] else ...[
                 DayCard.event(
                   event: pinned,
                   occurrence: pinnedOccurrence!,
                   onTap: () => _openDetail(pinned.id),
-                  background: widget.repository.homeBackground,
+                  background: widget.repository.cardBackground(
+                    pinned.id,
+                    widget.repository.homeBackground,
+                  ),
                 ),
+              ],
               _DateList(
                 repository: widget.repository,
                 today: _today,
@@ -277,8 +335,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Future<void> _openDetail(String? id) async {
-    await Navigator.of(context).push<void>(
+    await Navigator.of(context).pushAndRemoveUntil<void>(
       MaterialPageRoute(
+        settings: const RouteSettings(name: _detailRouteName),
         builder: (context) => ValueListenableBuilder<DateTime>(
           valueListenable: _day,
           builder: (context, today, _) => DayDetailPage(
@@ -289,6 +348,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           ),
         ),
       ),
+      (route) => route.settings.name != _detailRouteName,
     );
   }
 
@@ -721,21 +781,25 @@ class _Sidebar extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 18),
-          if (pinned == null)
+          if (pinned == null && repository.annualProgressVisible) ...[
             DayCard.annual(
               progress: progress,
               compact: true,
               onTap: () => onSelect(null),
               background: repository.homeBackground,
-            )
-          else
+            ),
+          ] else if (pinned != null) ...[
             DayCard.event(
               event: pinned,
               occurrence: pinnedOccurrence!,
               compact: true,
               onTap: () => onSelect(pinned.id),
-              background: repository.homeBackground,
+              background: repository.cardBackground(
+                pinned.id,
+                repository.homeBackground,
+              ),
             ),
+          ],
           _DateList(
             repository: repository,
             today: today,
@@ -788,7 +852,7 @@ class _DateList extends StatelessWidget {
   Widget build(BuildContext context) {
     final upcoming = <(int, Widget)>[];
     final past = <(int, Widget)>[];
-    if (repository.pinnedId != null) {
+    if (repository.pinnedId != null && repository.annualProgressVisible) {
       final year = YearProgress.forDate(today, format: repository.yearFormat);
       upcoming.add((
         year.daysLeft,

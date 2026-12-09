@@ -28,11 +28,13 @@ String widgetPayload(
   WidgetBackground background = WidgetBackground.paper,
   CountdownFormat? defaultFormat,
   CountdownFormat? yearFormatOverride,
+  bool annualProgressVisible = true,
 }) => _encodeSnapshot((
   dates: input,
   background: background.toJson(),
   defaultFormat: defaultFormat,
   yearFormat: yearFormatOverride ?? defaultFormat,
+  annualProgressVisible: annualProgressVisible,
 ));
 
 String _encodeSnapshot(
@@ -41,18 +43,39 @@ String _encodeSnapshot(
     Map<String, Object>? background,
     CountdownFormat? defaultFormat,
     CountdownFormat? yearFormat,
+    bool annualProgressVisible,
   })
   request,
 ) {
   final input = request.dates;
   Map<String, Object?> main = {'kind': 'year'};
   final agenda = <Map<String, Object?>>[];
+  var mainResolved = false;
   for (final event in input.events) {
     final entry = _encodeEvent(event, input.today);
     final format = event.format ?? request.defaultFormat;
     if (format != null) entry['format'] = format.name;
-    if (event.id == input.pinnedId) main = entry;
+    if (event.id == input.pinnedId) {
+      main = entry;
+      mainResolved = true;
+    }
     agenda.add(entry);
+  }
+  final firstEvent = agenda.isEmpty ? null : agenda.first;
+  if (request.annualProgressVisible) {
+    final annual = annualProgressWidgetEvent(input.today);
+    final entry = _encodeEvent(annual, input.today);
+    if (request.yearFormat != null) entry['format'] = request.yearFormat!.name;
+    agenda.add(entry);
+  }
+  if (input.pinnedId == null) {
+    if (!request.annualProgressVisible) {
+      main = firstEvent ?? {'kind': 'empty'};
+    }
+  } else if (!mainResolved) {
+    main =
+        firstEvent ??
+        (request.annualProgressVisible ? {'kind': 'year'} : {'kind': 'empty'});
   }
   return jsonEncode({
     'version': 2,
@@ -129,6 +152,7 @@ class HomeWidgetPublisher {
     WidgetBackground background,
     CountdownFormat? defaultFormat,
     CountdownFormat? yearFormat,
+    bool annualProgressVisible,
   })?
   _requested;
 
@@ -139,6 +163,7 @@ class HomeWidgetPublisher {
     WidgetBackground background = WidgetBackground.paper,
     CountdownFormat? defaultFormat,
     CountdownFormat? yearFormatOverride,
+    bool annualProgressVisible = true,
   }) async {
     if (!hasSystemWidget) return;
     final hasLunar = events.any((event) => event.isLunar);
@@ -151,6 +176,7 @@ class HomeWidgetPublisher {
         previous.yearFormat == yearFormat &&
         previous.background == background &&
         previous.lunarDay == lunarDay &&
+        previous.annualProgressVisible == annualProgressVisible &&
         listEquals(previous.events, events)) {
       return;
     }
@@ -161,6 +187,7 @@ class HomeWidgetPublisher {
       background: background,
       defaultFormat: defaultFormat,
       yearFormat: yearFormat,
+      annualProgressVisible: annualProgressVisible,
     );
     _requested = request;
     try {
@@ -170,6 +197,7 @@ class HomeWidgetPublisher {
         background: background.toJson(),
         defaultFormat: defaultFormat,
         yearFormat: yearFormat,
+        annualProgressVisible: annualProgressVisible,
       );
       final payload = hasLunar
           ? await compute(_encodeSnapshot, input)

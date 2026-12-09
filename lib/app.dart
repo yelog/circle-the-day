@@ -58,7 +58,11 @@ class _OpenLocalDatesState extends State<_OpenLocalDates> {
     final target = widget.repository.pendingBackgroundTarget;
     if (target == null) return;
     try {
-      await widget.repository.pickBackgroundPhoto(target, recoverWidgetPhoto);
+      await widget.repository.pickBackgroundPhoto(
+        target,
+        recoverWidgetPhoto,
+        coverEventId: widget.repository.pendingCoverEventId,
+      );
     } catch (_) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {

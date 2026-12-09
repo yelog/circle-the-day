@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import com.yelog.nice_day.MainActivity
 
 internal object WidgetRefresh {
@@ -58,11 +59,24 @@ internal object WidgetRefresh {
         }
     }
 
-    fun launchPendingIntent(context: Context): PendingIntent {
+    fun launchPendingIntent(
+        context: Context,
+        eventId: String? = null,
+    ): PendingIntent {
         val intent =
             Intent(context, MainActivity::class.java).apply {
-                action = Intent.ACTION_MAIN
-                addCategory(Intent.CATEGORY_LAUNCHER)
+                if (eventId == null) {
+                    action = Intent.ACTION_MAIN
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                } else {
+                    action = Intent.ACTION_VIEW
+                    data =
+                        Uri.Builder()
+                            .scheme("niceday")
+                            .authority("event")
+                            .appendQueryParameter("id", eventId)
+                            .build()
+                }
                 flags =
                     Intent.FLAG_ACTIVITY_NEW_TASK or
                         Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -70,7 +84,7 @@ internal object WidgetRefresh {
             }
         return PendingIntent.getActivity(
             context,
-            0,
+            eventId?.hashCode() ?: 0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

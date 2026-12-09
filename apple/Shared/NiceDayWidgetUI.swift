@@ -1,4 +1,5 @@
 import AppIntents
+import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
 import WidgetKit
@@ -6,6 +7,7 @@ import WidgetKit
 struct NiceDayWidgetEntry: TimelineEntry {
     let date: Date
     let card: WidgetCard
+    let eventID: String?
     let background: NiceDayWidgetArtwork?
 }
 
@@ -29,6 +31,7 @@ struct NiceDayWidgetProvider: TimelineProvider {
         return NiceDayWidgetEntry(
             date: now,
             card: NiceDayWidgetDocument.year.card(on: now),
+            eventID: nil,
             background: placeholderArtwork()
         )
     }
@@ -39,6 +42,7 @@ struct NiceDayWidgetProvider: TimelineProvider {
         completion(NiceDayWidgetEntry(
             date: now,
             card: snapshot.document.card(on: now),
+            eventID: snapshot.document.eventID(),
             background: NiceDayWidgetBackgroundResolver.artwork(
                 for: .follow,
                 photoData: nil,
@@ -59,6 +63,7 @@ struct NiceDayWidgetProvider: TimelineProvider {
             NiceDayWidgetEntry(
                 date: $0,
                 card: snapshot.document.card(on: $0, in: timeZone),
+                eventID: snapshot.document.eventID(),
                 background: artwork
             )
         }
@@ -249,6 +254,7 @@ private struct WidgetAgendaLayout {
 
 private struct WidgetPaper: View {
     let card: WidgetCard
+    let eventID: String?
     let background: NiceDayWidgetArtwork?
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
@@ -277,13 +283,23 @@ private struct WidgetPaper: View {
 
     var body: some View {
         if #available(iOS 17.2, macOS 14.2, *) {
-            content.containerBackground(for: .widget) {
+            linkedContent.containerBackground(for: .widget) {
                 WidgetBackgroundSurface(artwork: background, colorScheme: colorScheme)
             }
         } else {
-            content.background(
+            linkedContent.background(
                 WidgetBackgroundSurface(artwork: background, colorScheme: colorScheme)
             )
+        }
+    }
+
+    private var linkedContent: some View {
+        Group {
+            if let url = NiceDayWidgetLink.event(eventID) {
+                content.widgetURL(url)
+            } else {
+                content
+            }
         }
     }
 
@@ -349,6 +365,8 @@ private struct WidgetPaper: View {
             }
         case .today:
             Text("今天").font(.system(size: small ? 38 : 50, weight: .bold))
+        case .empty:
+            Text("添加").font(.system(size: small ? 30 : 42, weight: .semibold))
         case .update:
             Text("待更新").font(.system(size: small ? 30 : 42, weight: .semibold))
         }
@@ -434,7 +452,7 @@ private struct WidgetAgendaPaper: View {
                 emptyState
             } else {
                 ForEach(0..<layout.visibleCount, id: \.self) { index in
-                    row(agenda.items[index], layout: layout)
+                    rowLink(agenda.items[index], layout: layout)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: layout.rowHeight)
                         .overlay(alignment: .bottom) {
@@ -461,7 +479,7 @@ private struct WidgetAgendaPaper: View {
                 ForEach(0..<layout.visibleCount, id: \.self) { index in
                     let item = agenda.items[index]
                     let hidden = index + 1 == layout.visibleCount ? agenda.total - layout.visibleCount : 0
-                    compactRow(item, layout: layout)
+                    compactRowLink(item, layout: layout)
                         .frame(height: layout.rowHeight)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(Text(verbatim: "\(item.title)，\(item.metricLabel)，\(item.date.label)"
@@ -501,6 +519,22 @@ private struct WidgetAgendaPaper: View {
                     value.frame(maxWidth: layout.metricWidth, alignment: .trailing)
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func compactRowLink(_ item: WidgetAgendaItem,
+                                layout: WidgetCompactAgendaLayout) -> some View {
+        if let url = NiceDayWidgetLink.event(item.eventID) {
+            Link(destination: url) {
+                compactRow(item, layout: layout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            compactRow(item, layout: layout)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
@@ -588,6 +622,21 @@ private struct WidgetAgendaPaper: View {
         .accessibilityLabel(Text(verbatim: "\(item.title)，\(item.date.label)，\(item.metricLabel)"))
     }
 
+    @ViewBuilder
+    private func rowLink(_ item: WidgetAgendaItem, layout: WidgetAgendaLayout) -> some View {
+        if let url = NiceDayWidgetLink.event(item.eventID) {
+            Link(destination: url) {
+                row(item, layout: layout)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else {
+            row(item, layout: layout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func metadata(_ item: WidgetAgendaItem, font: Font) -> some View {
         Group {
             if #available(iOS 16.0, macOS 13.0, *) {
@@ -657,11 +706,11 @@ struct NiceDayWidget: Widget {
             return AppIntentConfiguration(kind: NiceDayWidgetStore.widgetKind,
                                           intent: NiceDayWidgetConfigurationIntent.self,
                                           provider: NiceDayWidgetIntentProvider()) {
-                WidgetPaper(card: $0.card, background: $0.background)
+                WidgetPaper(card: $0.card, eventID: $0.eventID, background: $0.background)
             }
         } else {
             return StaticConfiguration(kind: NiceDayWidgetStore.widgetKind, provider: NiceDayWidgetProvider()) {
-                WidgetPaper(card: $0.card, background: $0.background)
+                WidgetPaper(card: $0.card, eventID: $0.eventID, background: $0.background)
             }
         }
     }
@@ -841,6 +890,7 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
         return NiceDayWidgetEntry(
             date: now,
             card: NiceDayWidgetDocument.year.card(on: now),
+            eventID: nil,
             background: placeholderArtwork()
         )
     }
@@ -853,6 +903,7 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
         return NiceDayWidgetEntry(
             date: now,
             card: snapshot.document.card(on: now, selectedID: configuration.day?.id),
+            eventID: snapshot.document.eventID(selectedID: configuration.day?.id),
             background: configuration.artwork(in: snapshot)
         )
     }
@@ -869,6 +920,7 @@ struct NiceDayWidgetIntentProvider: AppIntentTimelineProvider {
                     in: timeZone,
                     selectedID: configuration.day?.id
                 ),
+                eventID: snapshot.document.eventID(selectedID: configuration.day?.id),
                 background: artwork
             )
         }

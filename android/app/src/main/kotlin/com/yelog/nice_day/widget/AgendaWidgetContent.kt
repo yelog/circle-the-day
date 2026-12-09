@@ -11,6 +11,7 @@ internal data class AgendaRow(
     val directionLabel: String,
     val isToday: Boolean,
     val isPast: Boolean,
+    val eventId: String? = null,
 ) {
     val metricLabel: String
         get() =
@@ -137,6 +138,7 @@ internal fun buildAgendaContent(
                     directionLabel = directionLabel,
                     isToday = delta == 0,
                     isPast = delta < 0,
+                    eventId = occurrence.config.id,
                 )
             },
         savedCount = savedCount,
@@ -548,7 +550,7 @@ private fun occurrence(
         WidgetKind.LUNAR ->
             config.dates.firstOrNull { it >= today } ?: config.dates.lastOrNull()
 
-        WidgetKind.YEAR -> null
+        WidgetKind.YEAR, WidgetKind.EMPTY -> null
     }
 
 private fun nextAnniversary(

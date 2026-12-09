@@ -12,10 +12,13 @@ enum NiceDayWidgetBridge {
         let image: Data?
     }
 
+    private static let deepLinkChannelName = "nice_day/deeplink"
     private static let updateQueue = DispatchQueue(
         label: "com.yelog.niceDay.widget-update",
         qos: .userInitiated
     )
+    private static var deepLinkChannel: FlutterMethodChannel?
+    private static var pendingEventID: String?
 
     static func register(with messenger: FlutterBinaryMessenger) -> FlutterMethodChannel {
         let channel = FlutterMethodChannel(name: "nice_day/widget", binaryMessenger: messenger)
@@ -54,7 +57,31 @@ enum NiceDayWidgetBridge {
                 }
             }
         }
+        let deepLinkChannel = FlutterMethodChannel(
+            name: deepLinkChannelName,
+            binaryMessenger: messenger
+        )
+        deepLinkChannel.setMethodCallHandler { call, result in
+            guard call.method == "consumePendingEvent" else {
+                result(FlutterMethodNotImplemented)
+                return
+            }
+            let eventID = pendingEventID
+            pendingEventID = nil
+            result(eventID)
+        }
+        Self.deepLinkChannel = deepLinkChannel
         return channel
+    }
+
+    @discardableResult
+    static func handle(_ url: URL) -> Bool {
+        guard let eventID = NiceDayWidgetLink.eventID(from: url) else {
+            return false
+        }
+        pendingEventID = eventID
+        deepLinkChannel?.invokeMethod("openEvent", arguments: eventID)
+        return true
     }
 
     private static func flutterError(for error: Error) -> FlutterError {

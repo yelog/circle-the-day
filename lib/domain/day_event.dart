@@ -9,6 +9,8 @@ enum AnniversaryKind { birthday, milestone, yearly }
 
 enum CalendarSystem { solar, lunar }
 
+const annualProgressEventId = 'annual-progress';
+
 @immutable
 class DayEvent {
   const DayEvent({
@@ -123,3 +125,11 @@ class DayEvent {
     return '${date.year}-$month-$day';
   }
 }
+
+DayEvent annualProgressWidgetEvent(DateTime today) => DayEvent(
+  id: annualProgressEventId,
+  title: '${today.year} 年度进度',
+  type: DayEventType.countdown,
+  createdAt: DateTime(today.year),
+  date: DateTime(today.year, 12, 31),
+);

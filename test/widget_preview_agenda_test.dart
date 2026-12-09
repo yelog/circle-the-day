@@ -82,14 +82,14 @@ void main() {
     );
     expect(row('日子 3'), findsOneWidget);
     expect(row('日子 4'), findsNothing);
-    expect(row('另 4 项'), findsOneWidget);
+    expect(row('另 5 项'), findsOneWidget);
     expect(row('共 7 项'), findsNothing);
 
     await _tap(tester, find.text('小号'));
     expect(row('日子 4'), findsOneWidget);
     expect(row('日子 5'), findsNothing);
     expect(row('另 3 项'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('另 3 项')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('另 4 项')), findsOneWidget);
     expect(find.text('最多 4 项，字号较大时会减少行数。'), findsOneWidget);
     expect(find.textContaining('读屏'), findsNothing);
     final compactRect = tester.getRect(
@@ -101,14 +101,14 @@ void main() {
     await _tap(tester, find.text('大号'));
     expect(row('日子 6'), findsOneWidget);
     expect(row('日子 7'), findsNothing);
-    expect(row('另 1 项'), findsOneWidget);
+    expect(row('另 2 项'), findsOneWidget);
 
     tester.platformDispatcher.textScaleFactorTestValue = 2;
     await _tap(tester, find.text('小号'));
     expect(row('日子 2'), findsOneWidget);
     expect(row('日子 3'), findsNothing);
     expect(row('另 5 项'), findsNothing);
-    expect(find.bySemanticsLabel(RegExp('另 5 项')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('另 6 项')), findsOneWidget);
     expect(find.text('最多 4 项，字号较大时会减少行数。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -352,6 +352,55 @@ void main() {
     expect(store.pendingTarget, isNull);
   });
 
+  test('日子照片恢复到原日子，多个日子共用时保留到最后一个删除', () async {
+    final store = MemoryEventStorage(
+      jsonEncode({
+        'events': [
+          for (final id in ['a', 'b'])
+            {'id': id, 'title': id, 'date': '2026-12-25'},
+        ],
+      }),
+    );
+    final repository = EventRepository(store);
+    await repository.load();
+    final photo = WidgetBackground.photo(
+      Uint8List.fromList([1, 2, 3]),
+      isDark: true,
+      scrim: 65,
+    );
+    final interrupted = Completer<WidgetBackground?>();
+    final picking = repository.pickBackgroundPhoto(
+      BackgroundTarget.detail,
+      () => interrupted.future,
+      coverEventId: 'a',
+    );
+    await Future<void>.delayed(Duration.zero);
+    final restored = EventRepository(store);
+    await restored.load();
+    expect(restored.pendingCoverEventId, 'a');
+    interrupted.complete(null);
+    await picking;
+    await restored.pickBackgroundPhoto(
+      restored.pendingBackgroundTarget!,
+      () async => photo,
+      coverEventId: restored.pendingCoverEventId,
+    );
+    expect(restored.detailBackground, WidgetBackground.moon);
+    expect(restored.eventCover('a'), photo);
+    expect(restored.eventCover('b'), isNull);
+    await restored.setBackground(
+      BackgroundTarget.detail,
+      photo,
+      coverEventId: 'b',
+    );
+    await restored.deleteEvent('a');
+    final reopened = EventRepository(store);
+    await reopened.load();
+    expect(reopened.eventCover('b'), photo);
+    await reopened.deleteEvent('b');
+    expect(await store.readPhoto(photo.id), isNull);
+  });
+
   test('Android 丢失选图后按原目标恢复', () async {
     final store = MemoryEventStorage();
     final repository = EventRepository(store);

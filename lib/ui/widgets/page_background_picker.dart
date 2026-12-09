@@ -26,7 +26,13 @@ class PageBackgroundButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = target == BackgroundTarget.home ? '主界面背景' : '详情页背景';
+    final editsCover =
+        target == BackgroundTarget.detail && previewEventId != null;
+    final title = switch (target) {
+      BackgroundTarget.home => '主界面背景',
+      BackgroundTarget.detail => editsCover ? '日子背景' : '详情页背景',
+      BackgroundTarget.widget => '小组件背景',
+    };
     return IconButton(
       tooltip: title,
       icon: const Icon(Icons.wallpaper_rounded, size: 20),
@@ -39,11 +45,30 @@ class PageBackgroundButton extends StatelessWidget {
           today: today,
           previewEventId: previewEventId,
           usePinnedPreview: usePinnedPreview,
+          editingCover: editsCover,
         ),
       ),
     );
   }
 }
+
+Future<void> showEventCoverPicker(
+  BuildContext context, {
+  required EventRepository repository,
+  required String eventId,
+  required DateTime today,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => _PageBackgroundPicker(
+    title: '日子封面',
+    repository: repository,
+    target: BackgroundTarget.detail,
+    today: today,
+    previewEventId: eventId,
+    usePinnedPreview: false,
+    editingCover: true,
+  ),
+);
 
 class _PageBackgroundPicker extends StatefulWidget {
   const _PageBackgroundPicker({
@@ -53,6 +78,7 @@ class _PageBackgroundPicker extends StatefulWidget {
     required this.today,
     required this.previewEventId,
     required this.usePinnedPreview,
+    this.editingCover = false,
   });
 
   final String title;
@@ -61,6 +87,7 @@ class _PageBackgroundPicker extends StatefulWidget {
   final DateTime today;
   final String? previewEventId;
   final bool usePinnedPreview;
+  final bool editingCover;
 
   @override
   State<_PageBackgroundPicker> createState() => _PageBackgroundPickerState();
@@ -90,6 +117,7 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
     final repository = widget.repository;
     final target = widget.target;
     final home = target == BackgroundTarget.home;
+    final coverEventId = widget.editingCover ? widget.previewEventId : null;
     final palette = AppPalette.of(context);
     return PopScope(
       canPop: !_saving,
@@ -123,7 +151,11 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '选中即应用并保存；关闭后仍保持当前选择。',
+                  widget.editingCover
+                      ? '这张背景只用于这个日子，卡片和详情页都会使用它。'
+                      : widget.target == BackgroundTarget.detail
+                      ? '没有单独设置背景的日子会使用这张详情页背景。'
+                      : '选中即应用并保存；关闭后仍保持当前选择。',
                   style: TextStyle(
                     color: palette.mutedInk,
                     fontSize: 13,
@@ -136,10 +168,15 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                     child: ListenableBuilder(
                       listenable: repository,
                       builder: (context, _) {
-                        final selected = home
+                        final selected = widget.editingCover
+                            ? repository.eventCover(coverEventId)
+                            : home
                             ? repository.homeBackground
                             : repository.backgroundOverride(target);
-                        final shown = selected ?? repository.homeBackground;
+                        final inherited = widget.editingCover
+                            ? repository.detailBackground
+                            : repository.homeBackground;
+                        final shown = selected ?? inherited;
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -182,9 +219,10 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                             const SizedBox(height: 20),
                             WidgetBackgroundChoices(
                               selected: selected,
-                              inherited: home
-                                  ? null
-                                  : repository.homeBackground,
+                              inherited: home ? null : inherited,
+                              inheritedLabel: widget.editingCover
+                                  ? '跟随页面'
+                                  : '跟随主界面',
                               showHeading: false,
                               onSelected: _saving
                                   ? null
@@ -192,6 +230,7 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                                       () => repository.setBackground(
                                         target,
                                         value,
+                                        coverEventId: coverEventId,
                                       ),
                                     ),
                               onPickPhoto: _saving
@@ -200,6 +239,7 @@ class _PageBackgroundPickerState extends State<_PageBackgroundPicker> {
                                       () => repository.pickBackgroundPhoto(
                                         target,
                                         pickWidgetPhoto,
+                                        coverEventId: coverEventId,
                                       ),
                                     ),
                             ),

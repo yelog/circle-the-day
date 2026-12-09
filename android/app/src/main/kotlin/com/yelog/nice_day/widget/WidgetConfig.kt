@@ -5,6 +5,7 @@ import org.json.JSONObject
 
 internal enum class WidgetKind(val wireName: String) {
     YEAR("year"),
+    EMPTY("empty"),
     COUNTDOWN("countdown"),
     DUE("due"),
     ANNIVERSARY("anniversary"),
@@ -53,7 +54,7 @@ internal data class WidgetConfig(
                 WidgetKind.fromWire(json.optString("kind").trim())
                     ?: throw IllegalArgumentException("Unsupported widget kind")
 
-            if (kind == WidgetKind.YEAR) {
+            if (kind == WidgetKind.YEAR || kind == WidgetKind.EMPTY) {
                 return WidgetConfig(kind, "", null, emptyList())
             }
 
@@ -68,6 +69,7 @@ internal data class WidgetConfig(
                         WidgetKind.MONTHLY -> "每月重复"
                         WidgetKind.LUNAR -> "农历日子"
                         WidgetKind.YEAR -> ""
+                        WidgetKind.EMPTY -> ""
                     }
                 }
 
@@ -122,7 +124,14 @@ internal data class WidgetState(
                     val main = WidgetConfig.parseObject(json)
                     WidgetState(
                         main = main,
-                        agenda = if (main.kind == WidgetKind.YEAR) emptyList() else listOf(main),
+                        agenda =
+                            if (main.kind == WidgetKind.YEAR ||
+                                main.kind == WidgetKind.EMPTY
+                            ) {
+                                emptyList()
+                            } else {
+                                listOf(main)
+                            },
                         yearFormat = WidgetFormat.fromWire(json.opt("yearFormat")),
                     )
                 }
@@ -154,7 +163,9 @@ internal data class WidgetState(
                     val config =
                         runCatching { WidgetConfig.parseObject(item) }.getOrNull()
                             ?: continue
-                    if (config.kind != WidgetKind.YEAR) {
+                    if (config.kind != WidgetKind.YEAR &&
+                        config.kind != WidgetKind.EMPTY
+                    ) {
                         add(config)
                     }
                 }

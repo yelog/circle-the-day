@@ -273,7 +273,7 @@ class NiceDayWidgetProvider : AppWidgetProvider() {
 
             views.setOnClickPendingIntent(
                 R.id.nice_day_widget_root,
-                WidgetRefresh.launchPendingIntent(context),
+                WidgetRefresh.launchPendingIntent(context, content.eventId),
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setContentDescription(

@@ -248,6 +248,11 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
   ]) {
     final palette = AppPalette.of(context);
     final small = _agendaSize.compact;
+    final events = [
+      ...widget.repository.events,
+      if (widget.repository.annualProgressVisible)
+        annualProgressWidgetEvent(widget.today),
+    ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -273,7 +278,7 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
                     dimension: _compactPreviewSide,
                     child: CompactAgendaCard(
                       key: const Key('agenda-preview-card'),
-                      events: widget.repository.events,
+                      events: events,
                       selectedIds: selectedIds,
                       today: widget.today,
                       defaultFormat: widget.repository.defaultFormat,
@@ -282,7 +287,7 @@ class _WidgetPreviewState extends State<_WidgetPreview> {
                   )
                 : AgendaCard(
                     key: const Key('agenda-preview-card'),
-                    events: widget.repository.events,
+                    events: events,
                     selectedIds: selectedIds,
                     today: widget.today,
                     rowLimit: _agendaSize.rows,

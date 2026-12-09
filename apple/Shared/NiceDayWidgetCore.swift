@@ -113,6 +113,35 @@ struct NiceDayWidgetSnapshot {
     )
 }
 
+enum NiceDayWidgetLink {
+    static func event(_ id: String?) -> URL? {
+        guard let id = id?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty else {
+            return nil
+        }
+        var components = URLComponents()
+        components.scheme = "niceday"
+        components.host = "event"
+        components.queryItems = [URLQueryItem(name: "id", value: id)]
+        return components.url
+    }
+
+    static func eventID(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "niceday",
+              url.host?.lowercased() == "event",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let id = components.queryItems?
+                .first(where: { $0.name == "id" })?
+                .value?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty
+        else {
+            return nil
+        }
+        return id
+    }
+}
+
 enum NiceDayWidgetBackgroundSelection: String, CaseIterable, Equatable {
     case follow
     case paper
@@ -211,13 +240,14 @@ enum WidgetCountFormat: Equatable {
 
 enum NiceDayWidgetPayload: Decodable {
     case year
+    case empty
     case countdown(String, WidgetDay, WidgetCountFormat = .automatic)
     case due(String, WidgetDay, WidgetCountFormat = .automatic)
     case anniversary(String, WidgetDay, WidgetCountFormat = .automatic)
     case monthly(String, WidgetDay, WidgetCountFormat = .automatic)
     case lunar(String, [WidgetDay], WidgetCountFormat = .automatic, monthly: Bool = false)
 
-    private enum Kind: String, Decodable { case year, countdown, due, anniversary, monthly, lunar }
+    private enum Kind: String, Decodable { case year, empty, countdown, due, anniversary, monthly, lunar }
     private enum Keys: CodingKey { case kind, title, date, dates, format, monthly }
 
     var isYear: Bool {
@@ -225,9 +255,18 @@ enum NiceDayWidgetPayload: Decodable {
         return false
     }
 
+    var isYearOrEmpty: Bool {
+        switch self {
+        case .year, .empty:
+            return true
+        default:
+            return false
+        }
+    }
+
     var pickerTitle: String? {
         switch self {
-        case .year:
+        case .year, .empty:
             return nil
         case let .countdown(title, _, _),
              let .due(title, _, _),
@@ -240,7 +279,7 @@ enum NiceDayWidgetPayload: Decodable {
 
     var pickerSubtitle: String? {
         switch self {
-        case .year:
+        case .year, .empty:
             return nil
         case let .countdown(_, date, _), let .due(_, date, _):
             return date.label
@@ -266,6 +305,10 @@ enum NiceDayWidgetPayload: Decodable {
             self = .year
             return
         }
+        if kind == .empty {
+            self = .empty
+            return
+        }
         let title = try fields.decode(String.self, forKey: .title)
         guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw WidgetStoreError.invalidPayload
@@ -275,6 +318,7 @@ enum NiceDayWidgetPayload: Decodable {
         )
         switch kind {
         case .year: self = .year
+        case .empty: self = .empty
         case .countdown:
             self = .countdown(
                 title,
@@ -310,6 +354,14 @@ enum NiceDayWidgetPayload: Decodable {
         switch self {
         case .year:
             return WidgetYearProgress.card(for: today)
+        case .empty:
+            return WidgetCard(
+                title: "圈个日子",
+                lead: "还没有日子",
+                metric: .empty,
+                dateLabel: "打开 App 添加",
+                detail: ""
+            )
         case let .countdown(title, target, format):
             return .event(
                 title,
@@ -355,16 +407,17 @@ enum NiceDayWidgetPayload: Decodable {
         }
     }
 
-    func agendaItem(on today: WidgetDay) -> WidgetAgendaItem? {
+    func agendaItem(on today: WidgetDay, eventID: String? = nil) -> WidgetAgendaItem? {
         switch self {
-        case .year:
+        case .year, .empty:
             return nil
         case let .countdown(title, target, format):
             return .event(
                 title,
                 target: target,
                 today: today,
-                format: format
+                format: format,
+                eventID: eventID
             )
         case let .due(title, target, format):
             return .event(
@@ -372,18 +425,20 @@ enum NiceDayWidgetPayload: Decodable {
                 target: target,
                 today: today,
                 format: format,
-                automaticWeeks: true
+                automaticWeeks: true,
+                eventID: eventID
             )
         case let .anniversary(title, start, format):
             return .event(
                 title,
                 target: nextAnnualDate(from: start, onOrAfter: today),
                 today: today,
-                format: format
+                format: format,
+                eventID: eventID
             )
         case let .monthly(title, start, format):
             return .event(title, target: nextMonthlyDate(from: start, onOrAfter: today),
-                          today: today, format: format)
+                          today: today, format: format, eventID: eventID)
         case let .lunar(title, dates, format, _):
             guard let target = dates.filter({ $0 >= today }).min() ?? dates.max() else {
                 return nil
@@ -392,7 +447,8 @@ enum NiceDayWidgetPayload: Decodable {
                 title,
                 target: target,
                 today: today,
-                format: format
+                format: format,
+                eventID: eventID
             )
         }
     }
@@ -474,7 +530,7 @@ struct NiceDayWidgetDocument: Decodable {
         } else {
             let item = try NiceDayWidgetPayload(from: decoder)
             main = NiceDayWidgetEvent(payload: item)
-            agenda = item.isYear ? [] : [NiceDayWidgetEvent(payload: item)]
+            agenda = item.isYearOrEmpty ? [] : [NiceDayWidgetEvent(payload: item)]
             background = nil
             yearFormat = .automatic
         }
@@ -522,6 +578,13 @@ struct NiceDayWidgetDocument: Decodable {
         return main.payload.card(on: date, in: timeZone)
     }
 
+    func eventID(selectedID: String? = nil) -> String? {
+        if let selectedID, let event = agenda.first(where: { $0.id == selectedID }) {
+            return event.id
+        }
+        return main.payload.isYear ? nil : main.id
+    }
+
     var selections: [NiceDayWidgetSelection] {
         agenda.compactMap(\.selection)
     }
@@ -534,7 +597,9 @@ struct NiceDayWidgetDocument: Decodable {
             if let selectedIDs, !selectedIDs.isEmpty {
                 guard let id = event.id, selectedIDs.contains(id) else { return nil }
             }
-            guard let item = event.payload.agendaItem(on: today) else { return nil }
+            guard let item = event.payload.agendaItem(on: today, eventID: event.id) else {
+                return nil
+            }
             return (index, item)
         }
         let items = resolved.sorted { lhs, rhs in
@@ -651,6 +716,7 @@ enum WidgetMetric: Equatable {
     case weeks(Int, remainingDays: Int)
     case months(Int, remainingDays: Int)
     case today
+    case empty
     case update
 
     var amounts: [(value: Int, unit: String)] {
@@ -661,7 +727,7 @@ enum WidgetMetric: Equatable {
             return [(weeks, "周")] + (remainingDays == 0 ? [] : [(remainingDays, "天")])
         case let .months(months, remainingDays):
             return [(months, "个月")] + (remainingDays == 0 ? [] : [(remainingDays, "天")])
-        case .today, .update:
+        case .today, .empty, .update:
             return []
         }
     }
@@ -669,6 +735,7 @@ enum WidgetMetric: Equatable {
     var compactLabel: String {
         switch self {
         case .today: return "今天"
+        case .empty: return "添加"
         case .update: return "待更新"
         default: return amounts.map { "\($0.value) \($0.unit)" }.joined(separator: " ")
         }
@@ -715,6 +782,7 @@ struct WidgetAgendaItem: Equatable {
     let isToday: Bool
     let isPast: Bool
     let dateLabel: String
+    let eventID: String?
 
     var direction: String? { isToday ? nil : (isPast ? "已过" : "还有") }
 
@@ -728,7 +796,8 @@ struct WidgetAgendaItem: Equatable {
 
     fileprivate static func event(_ title: String, target: WidgetDay, today: WidgetDay,
                                   format: WidgetCountFormat,
-                                  automaticWeeks: Bool = false) -> Self {
+                                  automaticWeeks: Bool = false,
+                                  eventID: String? = nil) -> Self {
         let delta = today.distance(to: target)
         let metric = WidgetMetric.event(
             distance: delta,
@@ -746,7 +815,8 @@ struct WidgetAgendaItem: Equatable {
             metric: metric,
             isToday: delta == 0,
             isPast: delta < 0,
-            dateLabel: dateLabel
+            dateLabel: dateLabel,
+            eventID: eventID
         )
     }
 }

@@ -502,6 +502,10 @@ class AgendaWidgetProvider : AppWidgetProvider() {
                         rowView.setTextColor(R.id.agenda_row_unit_2, palette.secondary)
                     }
                 }
+                rowView.setOnClickPendingIntent(
+                    R.id.agenda_row,
+                    WidgetRefresh.launchPendingIntent(context, row.eventId),
+                )
                 views.addView(R.id.agenda_rows, rowView)
             }
 

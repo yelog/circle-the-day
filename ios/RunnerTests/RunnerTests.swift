@@ -398,6 +398,21 @@ struct RunnerTests {
     }
   }
 
+  @Test func emptyPayloadRendersAddPromptWithoutSelection() throws {
+    let payload = try JSONDecoder().decode(
+      NiceDayWidgetPayload.self,
+      from: Data(#"{"kind":"empty"}"#.utf8)
+    )
+    #expect(payload.isYearOrEmpty)
+    #expect(payload.pickerTitle == nil)
+    let today = try #require(ISO8601DateFormatter().date(from: "2026-12-07T04:00:00Z"))
+    let card = payload.card(on: today, in: try #require(TimeZone(identifier: "Asia/Shanghai")))
+    #expect(card.title == "圈个日子")
+    #expect(card.metric == .empty)
+    #expect(card.dateLabel == "打开 App 添加")
+    #expect(NiceDayWidgetEvent(id: "empty", payload: payload).selection == nil)
+  }
+
   @Test func temporaryStoreRoundTripsPayload() throws {
     let json = #"{"kind":"due","title":"到期","date":"2026-03-09"}"#
     let url = FileManager.default.temporaryDirectory

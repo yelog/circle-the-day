@@ -38,7 +38,10 @@ class DayDetailPage extends StatelessWidget {
         }
         return Scaffold(
           body: PaperBackdrop(
-            background: repository.detailBackground,
+            background: repository.cardBackground(
+              event?.id,
+              repository.detailBackground,
+            ),
             child: SafeArea(
               child: Column(
                 children: [
@@ -151,6 +154,14 @@ class DayDetailView extends StatelessWidget {
         '跟随默认 · ${repository.defaultFormat?.label ?? automaticFormatLabel}';
     final pinned = repository.pinnedId == event?.id;
     final currentHomeCard = annual ? repository.pinnedId == null : pinned;
+    if (annual && !repository.annualProgressVisible) {
+      return Center(
+        child: Text(
+          '年度进度已删除',
+          style: TextStyle(color: palette.mutedInk, fontSize: 14),
+        ),
+      );
+    }
     final pinActionLabel = annual
         ? '设为主卡'
         : pinned
@@ -213,7 +224,10 @@ class DayDetailView extends StatelessWidget {
                 DayCard.event(
                   event: event!,
                   occurrence: occurrence!,
-                  background: repository.detailBackground,
+                  background: repository.cardBackground(
+                    event!.id,
+                    repository.detailBackground,
+                  ),
                   badgeLabel: currentHomeCard ? '当前主卡' : null,
                 ),
               const SizedBox(height: 24),
@@ -266,6 +280,17 @@ class DayDetailView extends StatelessWidget {
                       icon: const Icon(Icons.edit_outlined, size: 17),
                       label: const Text('编辑'),
                     ),
+                  if (!annual)
+                    OutlinedButton.icon(
+                      onPressed: () => showEventCoverPicker(
+                        context,
+                        repository: repository,
+                        eventId: event!.id,
+                        today: today,
+                      ),
+                      icon: const Icon(Icons.wallpaper_rounded, size: 17),
+                      label: const Text('日子封面'),
+                    ),
                   if (showPinAction)
                     OutlinedButton.icon(
                       onPressed: () => _togglePinned(context, pinned),
@@ -295,6 +320,18 @@ class DayDetailView extends StatelessWidget {
                       foregroundColor: palette.accent,
                     ),
                     child: const Text('删除这个日子'),
+                  ),
+                ),
+              ] else if (repository.annualProgressVisible) ...[
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => _confirmDeleteAnnual(context),
+                    style: TextButton.styleFrom(
+                      foregroundColor: palette.accent,
+                    ),
+                    child: const Text('删除年度进度'),
                   ),
                 ),
               ],
@@ -327,7 +364,10 @@ class DayDetailView extends StatelessWidget {
       today: today,
       event: event,
       defaultFormat: repository.defaultFormat,
-      background: repository.detailBackground,
+      background: repository.cardBackground(
+        event?.id,
+        repository.detailBackground,
+      ),
       persist: repository.saveEvent,
     );
   }
@@ -380,6 +420,38 @@ class DayDetailView extends StatelessWidget {
       }
       return;
     }
+    onDeleted?.call();
+  }
+
+  Future<void> _confirmDeleteAnnual(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('删除年度进度？'),
+        content: const Text('首页和系统小组件将不再显示年度进度，无法撤销。'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('保留'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    try {
+      await repository.deleteAnnualProgress();
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('删除失败，请重试')));
+      }
+      return;
+    }
+    if (!context.mounted) return;
     onDeleted?.call();
   }
 }

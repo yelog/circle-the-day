@@ -37,6 +37,15 @@ class WidgetDateEngineTest {
     }
 
     @Test
+    fun emptyKindPromptsToAddADay() {
+        val content = buildWidgetContent(config(WidgetKind.EMPTY), date(2026, 12, 7))
+
+        assertEquals("圈个日子", content.title)
+        assertEquals("添加", content.value)
+        assertEquals("打开 App 添加", content.footerDate)
+    }
+
+    @Test
     fun countdownHandlesTodayAndPast() {
         val today =
             buildWidgetContent(

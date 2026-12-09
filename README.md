@@ -6,29 +6,29 @@
 
 ## 界面预览
 
-| 手机首页 | 深色模式 | 六项清单 |
+| 手机首页 | 深色模式 | 清单预览 |
 | --- | --- | --- |
-| ![圈个日子首页，距离小满的到来还有 8 周 2 天](docs/previews/phone.png) | ![同一张预产期主卡和日期清单的深色界面](docs/previews/dark.png) | ![大号清单预览，六个日子各自显示倒计时](docs/previews/widget-preview-agenda.png) |
+| ![圈个日子首页，距离小满的到来还有 8 周 1 天](docs/previews/phone.png) | ![同一张预产期主卡和日期清单的深色界面](docs/previews/dark.png) | ![中号清单预览，三个日子各自显示倒计时](docs/previews/widget-preview-agenda.png) |
 
-![桌面左侧是预产期主卡与日期清单，右侧是所选农历生日的日期和年龄](docs/previews/desktop.png)
+![桌面左侧是预产期主卡与日期清单，右侧是农历生日的下一次日期和年龄](docs/previews/desktop.png)
 
-以上界面取自本地 Web 构建，示例日期为 2026 年 12 月 7 日。首次打开应用时显示年度主卡。[年度进度](docs/previews/year.png) · [小屏编辑](docs/previews/editor.png) · [桌面小组件预览](docs/previews/widget-preview.png)
+以上界面取自本地 Web 构建，示例日期为 2026 年 12 月 8 日。首次打开应用时显示年度主卡。[年度进度](docs/previews/year.png) · [添加与编辑](docs/previews/editor.png) · [农历日期选择](docs/previews/lunar-picker.png) · [小组件预览](docs/previews/widget-preview.png)
 
 [iPhone 15 Pro Max 真机首页](docs/previews/iphone-device-home.png) · [iPhone 模拟器首页](docs/previews/ios.png) · [iPhone 主卡与三项清单](docs/previews/ios-widget-agenda.png) · [iPhone 三项与六项清单对照](docs/previews/ios-widget-agenda-large.png) · [Android 主屏主卡](docs/previews/android-widget.png) · [Android 六项清单](docs/previews/android-widget-agenda.png)
 
 [小组件背景选择](docs/previews/widget-background-picker.png) · [iPhone 月夜主卡和清单](docs/previews/ios-widget-background.png) · [Android 雾山主卡](docs/previews/android-widget-background.png)
 
-[iPhone 小号四行清单](docs/previews/ios-widget-agenda-small.png) · [小号长读数与大字号对照](docs/previews/ios-widget-agenda-small-type.png) · [中号清单的两行布局](docs/previews/ios-widget-agenda-medium.png) · [自选日子与主卡](docs/previews/ios-widget-selected-days.png)
+[iPhone 小号四行清单，不再重复显示“前／后”](docs/previews/ios-widget-agenda-small.png) · [小号长读数与大字号对照](docs/previews/ios-widget-agenda-small-type.png) · [中号清单的两行布局](docs/previews/ios-widget-agenda-medium.png) · [自选日子与主卡](docs/previews/ios-widget-selected-days.png)
 
 ## 使用
 
 1. 点「添加」，填写名字和日期。日期右侧可切换公历和农历，切换时保留同一天。三种重复方式都支持两种历法。点农历日期可弹出日历，选择年份、月份和日子，并核对对应的公历日期。按年重复只需选起始日期，已有生日和纪念日会保留年龄或周年读数。
-2. 第一个日子会成为首页主卡。点开其他日子可选「设为主卡」，也可以在详情里恢复年度主卡。
-3. iPhone、Android 和 Mac 在组件库搜索「圈个日子」。「主卡」显示一个大数字，「清单」显示多个日子。iOS 17 起长按主屏组件，macOS 14 起右键点组件，选「编辑小组件」即可指定主卡的一个日子，或勾选清单里的多个日子。每个组件独立保存选择。清空选择后，主卡重新跟随首页，清单从全部日子中自动排列。苹果小号紧凑清单最多选 4 项，中号详单 3 项，大号详单 6 项。字号放大时，清单会减少同屏行数。
-4. 清单先列今天和未来的日子，再从近到远列出过去的日子。小号左边显示名称和「还有／已过」，右边显示数值与单位。中、大号多一行日期，放不下时在页脚显示「另 N 项」。当天直接显示「今天」，每年重复的生日和纪念日显示下一次。点组件可回到圈个日子。[四行清单的设计与验收](docs/plans/2026-12-08-small-agenda-widget.md)
-5. 首页右上角的壁纸按钮可以设置「主界面背景」，首次使用默认为「月夜」。详情页和小组件默认跟随主界面。想让详情页用另一张图，可点详情右上角的壁纸按钮，选择内置风景、纸色或自己的照片。要单独换某个小组件的图，在桌面上编辑那一个组件，打开「背景」。两处都可以选回「跟随主界面」。
+2. 第一个日子会成为首页主卡。点开其他日子可选「设为主卡」，也可以在详情里恢复年度主卡。在详情里点「日子封面」或右上角壁纸按钮可为这个日子单独选图，详情页背景和卡片会一起使用这张图；选回「跟随页面」，则回退到全局详情背景，首页主卡回退到主界面背景。
+3. iPhone、Android 和 Mac 在组件库搜索「圈个日子」。「主卡」显示一个大数字，「清单」显示多个日子，年度进度也会作为清单中的一项显示。iOS 17 起长按主屏组件，macOS 14 起右键点组件，选「编辑小组件」即可指定主卡的一个日子，或勾选清单里的多个日子。每个组件独立保存选择。清空选择后，主卡重新跟随首页，清单从全部日子中自动排列。苹果小号紧凑清单最多选 4 项，中号详单 3 项，大号详单 6 项。字号放大时，清单会减少同屏行数。
+4. 清单先列今天和未来的日子，再从近到远列出过去的日子。小号直接显示名称、数值与单位，不再在读数后重复「前／后」。中、大号多一行日期，放不下时在页脚显示「另 N 项」。当天直接显示「今天」，每年重复的生日和纪念日显示下一次。点清单里的某一行会直接打开这个日子的详情；点主卡会打开主卡对应的日子。[四行清单的设计与验收](docs/plans/2026-12-08-small-agenda-widget.md)
+5. 首页右上角的壁纸按钮可以设置「主界面背景」，首次使用默认为「月夜」。详情页和小组件默认跟随主界面。每个日子可在详情右上角单独设置背景；没有单独设置时，详情页回退到全局详情背景。全局详情背景可在年度进度详情右上角设置，选择内置风景、纸色或自己的照片。要单独换某个小组件的图，在桌面上编辑那一个组件，打开「背景」。两处都可以选回「跟随主界面」。
 6. Windows 在详情中点「小窗背景」选图，点「打开置顶小窗」查看。切换到清单后点「编辑」即可勾选日子，点「恢复全部」回到自动清单。选择保存在这台电脑上，首页的主卡可另外指定。
-7. 点首页右上角的调节图标打开「默认倒计时格式」，可选「自动」「天数」「周和天」或「月和天」。在添加或编辑日子时，点日期下方的「倒计时格式」即可单独设置，预览会立即更新。选回「跟随默认」后，这个日子会随全局设置变化。内置年度卡可在详情里点「年度进度格式」单独设置。
+7. 点首页右上角的调节图标打开「默认倒计时格式」，可选「自动」「天数」「周和天」或「月和天」。在添加或编辑日子时，点日期下方的「倒计时格式」即可单独设置，预览会立即更新。选回「跟随默认」后，这个日子会随全局设置变化。内置年度卡可在详情里点「年度进度格式」单独设置。年度进度详情提供「删除年度进度」，删除后首页和系统小组件都不再显示。
 
 | 日期 | 如何显示 |
 | --- | --- |

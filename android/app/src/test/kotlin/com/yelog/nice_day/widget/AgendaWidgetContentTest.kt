@@ -173,6 +173,22 @@ class AgendaWidgetContentTest {
     }
 
     @Test
+    fun rowsAndMainCardKeepEventIdForDeepLinks() {
+        val event =
+            WidgetConfig(
+                kind = WidgetKind.COUNTDOWN,
+                title = "旅行",
+                date = date(2026, 12, 9),
+                dates = emptyList(),
+                id = "trip",
+            )
+        val today = date(2026, 12, 7)
+
+        assertEquals("trip", buildAgendaContent(listOf(event), today).rows.single().eventId)
+        assertEquals("trip", buildWidgetContent(event, today).eventId)
+    }
+
+    @Test
     fun regularHeightShowsThreeRowsAndTallHeightShowsSix() {
         assertEquals(3, calculateAgendaLayout(heightDp = 168, fontScale = 1f).visibleRows)
         assertEquals(6, calculateAgendaLayout(heightDp = 250, fontScale = 1f).visibleRows)

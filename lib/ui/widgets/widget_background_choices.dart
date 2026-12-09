@@ -11,11 +11,13 @@ class WidgetBackgroundChoices extends StatelessWidget {
     required this.onSelected,
     required this.onPickPhoto,
     this.inherited,
+    this.inheritedLabel = '跟随主界面',
     this.showHeading = true,
   });
 
   final WidgetBackground? selected;
   final WidgetBackground? inherited;
+  final String inheritedLabel;
   final ValueChanged<WidgetBackground?>? onSelected;
   final VoidCallback? onPickPhoto;
   final bool showHeading;
@@ -53,7 +55,7 @@ class WidgetBackgroundChoices extends StatelessWidget {
                   if (inherited != null)
                     _BackgroundChoice(
                       width: width,
-                      label: '跟随主界面',
+                      label: inheritedLabel,
                       background: inherited,
                       selected: selected == null,
                       onTap: onSelected == null

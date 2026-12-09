@@ -79,11 +79,16 @@ void main() {
     final empty = jsonDecode(
       widgetPayload((events: [], pinnedId: null, today: today)),
     );
-    expect(empty, {
-      'version': 2,
-      'main': {'kind': 'year'},
-      'agenda': [],
-    });
+    expect(empty['version'], 2);
+    expect(empty['main'], {'kind': 'year'});
+    expect(empty['agenda'], [
+      {
+        'id': annualProgressEventId,
+        'kind': 'countdown',
+        'title': '2026 年度进度',
+        'date': '2026-12-31',
+      },
+    ]);
   });
 
   test('农历提供32次未来日期并为跨时区回到前一天保留近期日期', () {
@@ -239,7 +244,8 @@ void main() {
     );
     expect(snapshots.length, 7);
     expect(snapshots[2]['agenda'][1]['title'], '旅行');
-    expect(snapshots[3]['agenda'], hasLength(1));
+    expect(snapshots[3]['agenda'], hasLength(2));
+    expect(snapshots[3]['agenda'].last['id'], annualProgressEventId);
     expect(snapshots[0]['main'], snapshots[3]['main']);
     expect(snapshots.last['main'], {'kind': 'year'});
     expect(snapshots[5]['agenda'][0]['format'], 'days');
@@ -300,9 +306,42 @@ void main() {
     final packet = sent.first as Map;
     final snapshot = jsonDecode(packet['json'] as String);
     expect(snapshot['background'], preset.toJson());
-    expect(snapshot['main'], snapshot['agenda'].single);
+    expect(snapshot['main'], snapshot['agenda'].first);
     final bytes = await rootBundle.load(preset.assetPath!);
     expect(packet['image'], orderedEquals(Uint8List.sublistView(bytes)));
     expect(jsonDecode(sent.last as String), isNot(contains('background')));
+  });
+
+  test('年度进度可作为小组件条目，删除后主卡回退并显示空状态', () {
+    final visible = jsonDecode(
+      widgetPayload((events: [due], pinnedId: null, today: today)),
+    );
+    expect(visible['main'], {'kind': 'year'});
+    expect(visible['agenda'].last, {
+      'id': annualProgressEventId,
+      'kind': 'countdown',
+      'title': '2026 年度进度',
+      'date': '2026-12-31',
+    });
+
+    final hidden = jsonDecode(
+      widgetPayload((
+        events: [due],
+        pinnedId: null,
+        today: today,
+      ), annualProgressVisible: false),
+    );
+    expect(hidden['main']['id'], due.id);
+    expect(hidden['agenda'], [visible['agenda'][0]]);
+
+    final empty = jsonDecode(
+      widgetPayload((
+        events: [],
+        pinnedId: null,
+        today: today,
+      ), annualProgressVisible: false),
+    );
+    expect(empty['main'], {'kind': 'empty'});
+    expect(empty['agenda'], isEmpty);
   });
 }

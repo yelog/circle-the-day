@@ -18,6 +18,9 @@ class EventRepository extends ChangeNotifier {
   WidgetBackground? _homeBackground;
   WidgetBackground? _detailBackground;
   WidgetBackground? _widgetBackground;
+  bool _annualProgressHidden = false;
+  final _eventCovers = <String, WidgetBackground>{};
+  String? _pendingCoverEventId;
   BackgroundTarget? _pendingBackgroundTarget;
   bool _isLoaded = false;
   Future<void> _pending = Future.value();
@@ -32,7 +35,14 @@ class EventRepository extends ChangeNotifier {
       _homeBackground ?? WidgetBackground.moon;
   WidgetBackground get detailBackground => _detailBackground ?? homeBackground;
   WidgetBackground get widgetBackground => _widgetBackground ?? homeBackground;
+  bool get annualProgressVisible => !_annualProgressHidden;
   BackgroundTarget? get pendingBackgroundTarget => _pendingBackgroundTarget;
+  String? get pendingCoverEventId => _pendingCoverEventId;
+  WidgetBackground? eventCover(String? id) => _eventCovers[id];
+  WidgetBackground cardBackground(
+    String? id,
+    WidgetBackground pageBackground,
+  ) => eventCover(id) ?? pageBackground;
   DayEvent? get pinnedEvent => _events[_pinnedId];
   DayEvent? eventById(String? id) => _events[id];
 
@@ -86,9 +96,18 @@ class EventRepository extends ChangeNotifier {
   Future<void> load() => _queue(() async {
     final data = await _readState();
     final restored = <String, DayEvent>{};
+    _eventCovers.clear();
     for (final item in data['events'] as List) {
       final event = _decodeEvent(item);
-      if (event != null) restored[event.id] = event;
+      if (event != null) {
+        restored[event.id] = event;
+        final cover = await _restoreOverride(item['cover']);
+        if (cover == null) {
+          _eventCovers.remove(event.id);
+        } else {
+          _eventCovers[event.id] = cover;
+        }
+      }
     }
     final home = data.containsKey('homeBackground')
         ? await _restoreOverride(data['homeBackground'])
@@ -98,15 +117,21 @@ class EventRepository extends ChangeNotifier {
     _widgetBackground = await _restoreOverride(
       data['widgetBackgroundOverride'],
     );
+    _annualProgressHidden = data['annualProgressHidden'] == true;
     _events = restored;
     _pinnedId = restored[data['pinnedId']]?.id;
     _defaultFormat = CountdownFormat.fromJson(data['defaultFormat']);
     _yearFormatOverride = CountdownFormat.fromJson(data['yearFormat']);
     try {
-      _pendingBackgroundTarget = _targetFromName(
-        await _storage.readPendingTarget(),
-      );
+      final pending = await _storage.readPendingTarget();
+      _pendingCoverEventId = pending != null && pending.startsWith('event:')
+          ? pending.substring('event:'.length)
+          : null;
+      _pendingBackgroundTarget = _pendingCoverEventId == null
+          ? _targetFromName(pending)
+          : BackgroundTarget.detail;
     } on Exception {
+      _pendingCoverEventId = null;
       _pendingBackgroundTarget = null;
     }
     _isLoaded = true;
@@ -188,8 +213,9 @@ class EventRepository extends ChangeNotifier {
 
   Future<void> setBackground(
     BackgroundTarget target,
-    WidgetBackground? background,
-  ) => _queue(() async {
+    WidgetBackground? background, {
+    String? coverEventId,
+  }) => _queue(() async {
     final bytes = background?.photoBytes;
     try {
       final state = await _readState();
@@ -197,20 +223,34 @@ class EventRepository extends ChangeNotifier {
       if (target == BackgroundTarget.home) {
         state.remove('widgetBackground');
       }
-      final key = _stateKey(target);
+      final Map record = coverEventId == null
+          ? state
+          : (state['events'] as List).whereType<Map>().lastWhere(
+              (item) =>
+                  item['id'] == coverEventId && _decodeEvent(item) != null,
+            );
+      final key = coverEventId == null ? _stateKey(target) : 'cover';
       if (background == null) {
-        state.remove(key);
+        record.remove(key);
       } else {
-        state[key] = background.toJson(includePaper: true);
+        record[key] = background.toJson(includePaper: true);
       }
       await _storage.write(jsonEncode(state));
-      switch (target) {
-        case BackgroundTarget.home:
-          _homeBackground = background;
-        case BackgroundTarget.detail:
-          _detailBackground = background;
-        case BackgroundTarget.widget:
-          _widgetBackground = background;
+      if (coverEventId != null) {
+        if (background == null) {
+          _eventCovers.remove(coverEventId);
+        } else {
+          _eventCovers[coverEventId] = background;
+        }
+      } else {
+        switch (target) {
+          case BackgroundTarget.home:
+            _homeBackground = background;
+          case BackgroundTarget.detail:
+            _detailBackground = background;
+          case BackgroundTarget.widget:
+            _widgetBackground = background;
+        }
       }
       notifyListeners();
     } finally {
@@ -221,15 +261,30 @@ class EventRepository extends ChangeNotifier {
   Future<void> setWidgetBackground(WidgetBackground background) =>
       setBackground(BackgroundTarget.widget, background);
 
+  Future<void> deleteAnnualProgress() => _queue(() async {
+    if (_annualProgressHidden) return;
+    final state = await _readState();
+    state['annualProgressHidden'] = true;
+    await _storage.write(jsonEncode(state));
+    _annualProgressHidden = true;
+    notifyListeners();
+  });
+
   Future<void> pickBackgroundPhoto(
     BackgroundTarget target,
-    Future<WidgetBackground?> Function() picker,
-  ) async {
-    await _storage.writePendingTarget(target.name);
+    Future<WidgetBackground?> Function() picker, {
+    String? coverEventId,
+  }) async {
+    await _storage.writePendingTarget(
+      coverEventId == null ? target.name : 'event:$coverEventId',
+    );
+    _pendingCoverEventId = coverEventId;
     _pendingBackgroundTarget = target;
     try {
       final background = await picker();
-      if (background != null) await setBackground(target, background);
+      if (background != null) {
+        await setBackground(target, background, coverEventId: coverEventId);
+      }
     } finally {
       await _clearPendingTarget();
     }
@@ -238,6 +293,7 @@ class EventRepository extends ChangeNotifier {
   Future<void> _clearPendingTarget() async {
     try {
       await _storage.writePendingTarget(null);
+      _pendingCoverEventId = null;
       _pendingBackgroundTarget = null;
     } catch (_) {
       return;
@@ -249,6 +305,7 @@ class EventRepository extends ChangeNotifier {
       _homeBackground,
       _detailBackground,
       _widgetBackground,
+      ..._eventCovers.values,
     ])
       if (background != null && background.isCustom) background.id,
   };
@@ -276,6 +333,8 @@ class EventRepository extends ChangeNotifier {
         home,
         state['detailBackground'],
         state['widgetBackgroundOverride'],
+        for (final item in (state['events'] as List).whereType<Map>())
+          item['cover'],
       ])
         if (json is Map &&
             json['id'] is String &&
@@ -325,6 +384,9 @@ class EventRepository extends ChangeNotifier {
     await _storage.write(jsonEncode(state));
     _events = events;
     _pinnedId = pinned;
+    if (removedId != null && _eventCovers.remove(removedId)?.isCustom == true) {
+      await _prunePhotos();
+    }
     notifyListeners();
   }
 }
